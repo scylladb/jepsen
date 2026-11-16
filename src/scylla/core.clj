@@ -32,6 +32,7 @@
             [scylla.collections [map :as cmap]
                                 [set :as cset]]
             [scylla.sc [batch-isolation :as sc-batch-isolation]
+                       [causal-reverse :as sc-causal-reverse]
                        [db :as sc-db]
                        [list-append :as sc-list-append]
                        [register :as sc-register]
@@ -57,6 +58,7 @@
                        :checker   (checker/unbridled-optimism)})
    :cset            cset/workload
    :sc-batch-isolation sc-batch-isolation/workload
+   :sc-causal-reverse sc-causal-reverse/workload
    :sc-list-append  sc-list-append/workload
    :sc-register     sc-register/workload
    :sc-set          sc-set/workload
@@ -86,7 +88,8 @@
    :sc-list-append
    :sc-batch-isolation
    ; Ported from other Jepsen suites; see README.
-   :sc-set])
+   :sc-set
+   :sc-causal-reverse])
 
 (def nemeses
   "Types of faults a nemesis can create."

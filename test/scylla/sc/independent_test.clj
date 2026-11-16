@@ -7,6 +7,17 @@
 
 (def nodes ["n1" "n2" "n3"])
 
+(defn rate
+  "Invocations per second that generator g gives c clients under
+  scylla.core's --rate stagger at hz, an op taking 1 ms, over 2 s."
+  [c hz g]
+  (->> (gt/simulate (gt/n+nemesis-context c)
+                    (gen/clients (gen/time-limit 2 (gen/stagger (/ hz) g)))
+                    (fn [_ op] (-> op (assoc :type :ok) (update :time + 1000000))))
+       (filter (comp #{:invoke} :type))
+       count
+       (* 1/2)))
+
 (defn ops-by-key
   "The invocations a client generator gives n clients, by independent key.
   An op takes 50 ms, so the clients of a key are busy together."
