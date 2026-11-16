@@ -36,6 +36,7 @@
                        [db :as sc-db]
                        [list-append :as sc-list-append]
                        [register :as sc-register]
+                       [sequential :as sc-sequential]
                        [set :as sc-set]
                        [wr-register :as sc-wr-register]]
             [qbits.commons.enum])
@@ -61,6 +62,7 @@
    :sc-causal-reverse sc-causal-reverse/workload
    :sc-list-append  sc-list-append/workload
    :sc-register     sc-register/workload
+   :sc-sequential   sc-sequential/workload
    :sc-set          sc-set/workload
    :sc-wr-register  sc-wr-register/workload
    :wr-register     wr-register/workload
@@ -89,7 +91,8 @@
    :sc-batch-isolation
    ; Ported from other Jepsen suites; see README.
    :sc-set
-   :sc-causal-reverse])
+   :sc-causal-reverse
+   :sc-sequential])
 
 (def nemeses
   "Types of faults a nemesis can create."
