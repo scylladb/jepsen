@@ -36,6 +36,7 @@
                        [db :as sc-db]
                        [list-append :as sc-list-append]
                        [long-fork :as sc-long-fork]
+                       [multi-key-acid :as sc-multi-key-acid]
                        [register :as sc-register]
                        [sequential :as sc-sequential]
                        [set :as sc-set]
@@ -63,6 +64,7 @@
    :sc-causal-reverse sc-causal-reverse/workload
    :sc-list-append  sc-list-append/workload
    :sc-long-fork    sc-long-fork/workload
+   :sc-multi-key-acid sc-multi-key-acid/workload
    :sc-register     sc-register/workload
    :sc-sequential   sc-sequential/workload
    :sc-set          sc-set/workload
@@ -95,7 +97,8 @@
    :sc-set
    :sc-causal-reverse
    :sc-sequential
-   :sc-long-fork])
+   :sc-long-fork
+   :sc-multi-key-acid])
 
 (def nemeses
   "Types of faults a nemesis can create."
