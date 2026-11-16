@@ -35,6 +35,7 @@
                        [db :as sc-db]
                        [list-append :as sc-list-append]
                        [register :as sc-register]
+                       [set :as sc-set]
                        [wr-register :as sc-wr-register]]
             [qbits.commons.enum])
   (:import (com.datastax.driver.core ConsistencyLevel)))
@@ -58,6 +59,7 @@
    :sc-batch-isolation sc-batch-isolation/workload
    :sc-list-append  sc-list-append/workload
    :sc-register     sc-register/workload
+   :sc-set          sc-set/workload
    :sc-wr-register  sc-wr-register/workload
    :wr-register     wr-register/workload
    :write-isolation              write-isolation/workload
@@ -82,7 +84,9 @@
   [:sc-register
    :sc-wr-register
    :sc-list-append
-   :sc-batch-isolation])
+   :sc-batch-isolation
+   ; Ported from other Jepsen suites; see README.
+   :sc-set])
 
 (def nemeses
   "Types of faults a nemesis can create."
