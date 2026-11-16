@@ -89,7 +89,7 @@ Confirm each with a run or a unit test before fixing it. Each has a Jira issue u
 - **`repair` does nothing for the SC keyspace on new builds.** Since late November 2026 Scylla
   does not repair SC tables (merge 9a293ab202): in a run on 2026-12-01 the repair log had no line
   for `jepsen_sc`. The fault still repairs the EC workloads' keyspace. It only starts the repair:
-  nothing checks how it ended, the output is in `nX/tmp/jepsen-repair.log`.
+  nothing checks how it ended, the output is in `nX/jepsen-repair.log`.
 
 ## Environment
 

@@ -389,8 +389,7 @@
   systemd restarted from is :crashed, not :restarted."
   [node state journal]
   (let [j     (str journal)
-        ; systemd's lines for a crash that printed nothing.
-        crash (re-find #".*(?:Aborting on shard|Assertion.*failed|Segmentation fault|code=dumped|code=killed, status=(?:6/ABRT|11/SEGV)).*" j)
+        crash (re-find (re-pattern (str ".*(?:" sdb/crash-pattern ").*")) j)
         start (re-find #".*Startup failed.*" j)]
     ; A crash first. Refused only if the startup failure says so: the
     ; coordinator's journal can mention a banned peer before failing for

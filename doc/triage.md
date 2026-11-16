@@ -156,6 +156,7 @@ Expected lines, not bugs:
 | Elle `:cyclic-versions` from `sc-wr-register` | Elle 0.2.5 had a bug that reports false version cycles. `scylla.sc.elle-patch` fixes the known case. Elle 0.2.8 still warns about false cycles with `:linearizable-keys?` | Check the history again with Elle 0.2.8 before you blame Scylla. It needs JDK 21: use a `clojure:temurin-21-lein` container. There is no script for it here ([debt.md](debt.md)) |
 | Elle `:empty-transaction-graph` | the key or partition had no successful operation. Such a key is called vacuous | nothing: the harness marks it `:vacuous? true` and it does not fail the run |
 | top-level `:valid? :unknown` with no ok operation | the cluster was down for the whole test | harness or environment, not a pass |
+| `:log` `:unknown` with `:missing [nodes]` | the journal of those nodes was not exported or not downloaded, so they were not checked for crashes | `jepsen.log` has no `downloading /var/log/scylla-jepsen.log` line for them. If the restart check ran, `nX.journal` holds their whole journal: read the span of this test |
 | Knossos `:unknown` with `:cause :out-of-memory`, from `sc-register` | checker limit: too many unknown-outcome operations on a key. Typical when whole-cluster restarts fail tens of thousands of operations. No flag helps: `sc-register` ignores `--max-writes-per-key` | nothing. The run proved nothing about linearizability; the node logs still count |
 | `sc-batch-isolation` canary is valid | by design, see [running.md](running.md#the-canary) | nothing |
 

@@ -197,6 +197,11 @@
                    :clock       (checker/clock-plot)
                    :stats       (checker/stats)
                    :exceptions  (checker/unhandled-exceptions)
+                   ; Every SC bug so far showed in node logs first. Only
+                   ; scylla.sc.db exports this test's journal.
+                   :log         (if (:install-scylla opts)
+                                  (checker/unbridled-optimism)
+                                  (sc-db/log-checker))
                    :workload    (:checker workload)})]
     (merge tests/noop-test
            opts
