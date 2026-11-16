@@ -35,6 +35,7 @@
                        [causal-reverse :as sc-causal-reverse]
                        [db :as sc-db]
                        [list-append :as sc-list-append]
+                       [long-fork :as sc-long-fork]
                        [register :as sc-register]
                        [sequential :as sc-sequential]
                        [set :as sc-set]
@@ -61,6 +62,7 @@
    :sc-batch-isolation sc-batch-isolation/workload
    :sc-causal-reverse sc-causal-reverse/workload
    :sc-list-append  sc-list-append/workload
+   :sc-long-fork    sc-long-fork/workload
    :sc-register     sc-register/workload
    :sc-sequential   sc-sequential/workload
    :sc-set          sc-set/workload
@@ -92,7 +94,8 @@
    ; Ported from other Jepsen suites; see README.
    :sc-set
    :sc-causal-reverse
-   :sc-sequential])
+   :sc-sequential
+   :sc-long-fork])
 
 (def nemeses
   "Types of faults a nemesis can create."
