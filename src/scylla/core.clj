@@ -16,6 +16,7 @@
              [generator :as gen]
              [tests     :as tests]]
             [jepsen.control [net :as net]]
+            [jepsen.net :as jnet]
             [jepsen.os.debian :as debian]
             [scylla [batch          :as batch]
                     [batch-return   :as batch-return]
@@ -85,7 +86,7 @@
 
 (def nemeses
   "Types of faults a nemesis can create."
-   #{:pause :kill :restart :partition :clock :decommission :remove :repair :rf :schema})
+   #{:pause :kill :restart :partition :packet :clock :decommission :remove :repair :rf :schema})
 
 (def standard-nemeses
   "Combinations of nemeses for tests"
@@ -177,6 +178,9 @@
                    {:db         db
                     :faults     (set (:nemesis opts))
                     :partition  {:targets (:partition-targets opts)}
+                    ; One netem behavior at a time, at Jepsen's defaults.
+                    :packet     {:behaviors (mapv (partial apply hash-map)
+                                                  jnet/all-packet-behaviors)}
                     :interval  (:nemesis-interval opts)})
         generator (->> (:generator workload)
                        (gen/stagger (/ (:rate opts)))

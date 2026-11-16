@@ -690,6 +690,8 @@
   [test db state except]
   (info "Healing network and resuming nodes before a topology op")
   (net/heal! (:net test) test)
+  ; and the packet fault's tc netem, which net/heal! leaves in place
+  (net/shape! (:net test) test nil nil)
   (c/on-nodes test (remove #{except} (:nodes test))
               (fn [test node] (db/resume! db test node)))
   (c/on-nodes test (dead-to-start state test except
