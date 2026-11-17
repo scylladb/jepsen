@@ -194,6 +194,9 @@
                    {:db         db
                     :faults     (set (:nemesis opts))
                     :partition  {:targets (:partition-targets opts)}
+                    ; Unset: Jepsen's default, any of the specs below or a
+                    ; random subset.
+                    :kill       (when-let [t (:kill-targets opts)] {:targets t})
                     ; One netem behavior at a time, at Jepsen's defaults.
                     :packet     {:behaviors (mapv (partial apply hash-map)
                                                   jnet/all-packet-behaviors)}
@@ -237,6 +240,9 @@
                                  (str " wsc:" (name wsc)))
                                (when-let [rc (:read-consistency opts)]
                                  (str " rc:"  (name rc)))
+                               (when-let [t (:kill-targets opts)]
+                                 (str " kill@" (str/join "," (map name t))))
+                               ; The nemesis last: docker/bin/hunt-rows reads it there.
                                (when-let [n(:nemesis opts)]
                                  (str " " (str/join "," (map name n))
                                       (when (not= [:majority] (:partition-targets opts))
@@ -305,6 +311,11 @@
     :parse-fn #(mapv keyword (str/split % #","))
     :validate [(partial every? #{:one :minority-third :majority :majorities-ring})
                "must be one, minority-third, majority or majorities-ring"]]
+
+   [nil "--kill-targets TARGETS" "Comma-separated node specs the kill fault picks from: one, minority-third, minority, majority, all. Default: any of them, or a random subset."
+    :parse-fn #(mapv keyword (str/split % #","))
+    :validate [(partial every? #{:one :minority-third :minority :majority :all})
+               "must be one, minority-third, minority, majority or all"]]
 
    [nil "--nemesis-interval SECONDS" "How long to wait between nemesis faults."
     :default  10
