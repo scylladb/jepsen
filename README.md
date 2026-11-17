@@ -46,8 +46,9 @@ partition and uses no `IF`, counter or index:
 - `sc-multi-key-acid`: `jepsen.yugabyte.multi-key-acid`; Knossos over BATCH writes and `IN`
   reads in one partition, plus a final read of every key.
 
-`sc-set` and `sc-multi-key-acid` put 2 clients per node on a key, so run them with
-`--concurrency 4n` or more.
+`sc-set` and `sc-multi-key-acid` put 2 clients per node on a key, and `sc-register`,
+`sc-wr-register` and `sc-list-append` 5 clients: the concurrency must be a multiple of
+both. `--concurrency 10n` fits every SC workload: pass it to `test-all-sc`.
 
 Also from Jepsen: the `packet` fault (`jepsen.nemesis.combined`, tc netem delay, loss,
 corruption, duplication, reordering, rate) and `checker/log-file-pattern`, which fails a
