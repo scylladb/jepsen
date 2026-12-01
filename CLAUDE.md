@@ -47,6 +47,8 @@ A bug hunt is this loop run in rounds: [doc/hunt.md](doc/hunt.md).
 - Do not ask before local work: runs, harness fixes, local commits, reproducers. Ask before
   anything that leaves the machine. The list is in
   [doc/reproducer.md](doc/reproducer.md#publishing).
+- Enable the pre-commit hook once per clone: `git config core.hooksPath .githooks`. It runs the
+  unit tests when a commit touches the Clojure code. Do not skip it with `--no-verify`.
 - Never commit `store/`. It holds raw run data, gigabytes per hunt.
 - Keep scripts in the repository, not in a temp directory.
 - Test the newest Scylla master unless the user names another build. Start every task with

@@ -39,12 +39,10 @@ than one partition, materialized views, secondary indexes, CDC. Lists work (`sc-
 
 Run them in the control container. "It compiles" is never enough.
 
-1. Unit tests. Expect `0 failures, 0 errors`.
-
-   ```bash
-   docker exec jepsen-control bash -lc 'cd /jepsen/scylla && lein test'
-   ```
-
+1. Unit tests: `bash docker/bin/unit-tests`. Expect `0 failures, 0 errors`. They need no
+   cluster. The pre-commit hook runs them for every commit that touches `src/`, `test/` or
+   `project.clj`; enable it once per clone with `git config core.hooksPath .githooks`. There is no
+   CI for this repository yet.
 2. A short real run of what you changed, on a fresh cluster: `:valid? true` on SC
    ([running.md](running.md)).
 3. For a workload, client or checker change: the canary must still be `:valid? false`.

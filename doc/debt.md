@@ -95,6 +95,9 @@ Confirm each with a run or a unit test before fixing it. Each has a Jira issue u
 
 ## Environment
 
+- **No CI** (SCYLLADB-6837). Nothing runs the unit tests on a pull request; the pre-commit hook
+  is the only guard.
+
 - **An older Scylla build was never installed through `SCYLLA_LIST`.** The setting takes any apt
   list file; only the newest master was tried.
 - **One clock for all containers.** Clock skew between nodes cannot be tested here.
