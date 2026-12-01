@@ -137,8 +137,8 @@
   "Try not to remove/wipe more than this many nodes at once. Raft group 0
   needs a majority of voters: wiping 2 of 3 nodes (upstream's 2) left a
   cluster nobody could rejoin.
-  ponytail: 1 is safe on 3 nodes; make it (quot (dec node-count) 2) when
-  the hunt moves to 5 nodes and wants two concurrent removals."
+  ponytail: 1 is safe for any cluster size; (quot (dec node-count) 2) would
+  allow two concurrent removals on 5 nodes."
   1)
 
 (defn removed-or-free-nodes

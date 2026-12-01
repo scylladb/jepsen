@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# Configure Scylla for this node the way SCT configures its nodes: Jepsen with
-# --no-install-scylla (scylla.sc.db) never writes scylla.yaml. Runs at every
+# Configure Scylla for this node: Jepsen with --no-install-scylla
+# (scylla.sc.db) never writes scylla.yaml. Runs at every
 # boot; idempotent.
 echo "Configuring scylla.yaml" >> /var/log/jepsen-setup.log
 YAML=/etc/scylla/scylla.yaml

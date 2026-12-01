@@ -104,12 +104,15 @@ the first seven with `lein run test-all --nemesis ...`. `cas-register` needs `--
 | `restart` | graceful `systemctl restart` of one node, a minority, a majority or all | slow stops: 6327, 6334 |
 | `clock` | steps and skews the wall clock | 6011: every node fails to start |
 | `decommission`, `remove`, `repair` | topology changes; `membership` means all three. `repair` starts `nodetool repair` and `nodetool cluster repair` in the background and does not wait | 4753; 5657 on builds without its fix |
-| `rf` | `ALTER KEYSPACE`: adds or removes one rack of the SC keyspace, between 2 and 4 racks, so between 2 and 3 here. Does nothing with `--no-sc` | 4753; 5657 on builds without its fix |
-| `schema` | adds and drops a column, alters the table, cycles a decoy table | 5027, together with `partition` and `restart` |
+| `rf` | `ALTER KEYSPACE`: adds or removes one rack of the SC keyspace, between 2 and 4 racks, so between 2 and 3 here. Does nothing with `--no-sc` or with a workload that is not `sc-*` | 4753; 5657 on builds without its fix |
+| `schema` | adds and drops a column, alters the table, cycles a decoy table. Only with an `sc-*` workload | 5027, together with `partition` and `restart` |
 | `none` | no faults | |
 
 - `--partition-targets one,minority-third` or `majorities-ring`. The default is `majority`.
 - `--nemesis-interval SECONDS`: pause between faults, default 10.
+- A node that does not come back from a `restart` (`:start-failed`, `:not-up`) is left down on
+  purpose, as it failed, for the triage. With `restart` alone nothing starts it again before the
+  end of the test; the restart check does.
 - `--leave-db-running`: Jepsen does not SIGKILL Scylla at the end of the test. The restart check
   then tests a graceful stop. Without the flag it tests a start after SIGKILL.
 

@@ -64,8 +64,7 @@ Confirm each with a run or a unit test before fixing it. Each has a Jira issue u
   rejected and every read returned nothing ends valid.
 - SCYLLADB-6831. `nemesis.clj` `heal-all!` heals, resumes and starts nodes without a record in the history.
 - SCYLLADB-6832. `sc/client.clj` `await-open` does not close the cluster object when its probe query throws.
-- SCYLLADB-6833. Docstrings that contradict the code: `--no-install-scylla` in `core.clj` ("never touched"; a
-  decommissioned node is wiped), the header of `sc/client.clj` ("`:fail` only for reads"),
+- SCYLLADB-6833. Docstrings that contradict the code: the header of `sc/client.clj` ("`:fail` only for reads"),
   `journal-since-mark` in `db.clj`. Three comments point at a plan file that is not in this
   repository.
 - SCYLLADB-6833. Unit tests pin the timed-out-write rule only for `ServerError`, and nothing covers the result
