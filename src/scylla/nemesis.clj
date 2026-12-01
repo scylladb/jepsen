@@ -457,23 +457,44 @@
   next op's schema RF."
   (* 330 1000))
 
-(defn next-rf
-  "The RF to step to from rf, or nil: one lower, not below 2, or one higher,
-  not above 4 nor above up-normal. Lowering ignores up-normal: after nodes went down rf may sit above
-  the bound. From 3 both ways are equally likely."
-  [rf up-normal]
-  (rand-nth-empty (concat (when (> rf 2) [(dec rf)])
-                          (when (< rf (min 4 up-normal)) [(inc rf)]))))
+(defn next-racks
+  "The rack list to step to from racks, the keyspace's, or nil. One rack
+  fewer, not below 2; or one more, not above 4, taken from live: the racks
+  with an up normal node. Without `to` both ways are equally likely; with
+  `to`, a rack count, the step goes towards it. The rack that goes is any
+  of the keyspace's, also one with live nodes while another has none: losing
+  a quorum that way is part of the fault. Scylla keeps one replica per
+  rack of a strongly consistent keyspace and refuses a numeric replication
+  factor for it (scylladb f04da86bf6)."
+  [racks live to]
+  (let [racks (vec racks)
+        n     (count racks)
+        spare (seq (remove (set racks) live))
+        fewer (when (> n 2) (vec (remove #{(rand-nth racks)} racks)))
+        more  (when (and spare (< n 4)) (conj racks (rand-nth spare)))]
+    (cond (nil? to) (rand-nth-empty (remove nil? [fewer more]))
+          (< to n)  fewer
+          (> to n)  more)))
 
-(defn- keyspace-rf
-  "[dc rf] of the workloads' keyspace, from the schema: a timed-out ALTER may
-  have applied. One DC."
+(defn parse-racks
+  "[dc racks] from a keyspace's replication_v2, which holds a rack list as
+  {\"class\" ..., \"dc:0\" \"rack1\", \"dc:1\" \"rack2\"}. nil without a rack
+  list. One DC."
+  [replication-v2]
+  (let [dc-racks (for [[k v] (sort (dissoc (into {} replication-v2) "class"))
+                       :let [[_ dc] (re-find #"^(.+):\d+$" k)]
+                       :when dc]
+                   [dc v])]
+    (when (seq dc-racks)
+      [(ffirst dc-racks) (mapv second dc-racks)])))
+
+(defn- keyspace-racks
+  "[dc racks] of the workloads' keyspace, from the schema: a timed-out ALTER
+  may have applied."
   [session]
-  (let [m (->> (sc/execute session (str "SELECT replication FROM system_schema.keyspaces"
-                                        " WHERE keyspace_name = '" sc-db/keyspace "'"))
-               first :replication (into {}))
-        [dc rf] (first (dissoc m "class"))]
-    [dc (Long/parseLong rf)]))
+  (->> (sc/execute session (str "SELECT replication_v2 FROM system_schema.keyspaces"
+                                " WHERE keyspace_name = '" sc-db/keyspace "'"))
+       first :replication_v2 parse-racks))
 
 (defn- keyspace-consistency
   "The keyspace's consistency as the node's DESCRIBE shows it (its in-memory
@@ -501,30 +522,35 @@
              :timeout
              (.getMessage e))))))
 
-(defn- alter-rf!
-  "ALTER KEYSPACE to rf in dc, sent once. :ok, :timeout, or the error message."
-  [session dc rf]
+(defn- alter-racks!
+  "ALTER KEYSPACE to the rack list in dc, sent once. :ok, :timeout, or the
+  error message."
+  [session dc racks]
   (execute-once! session
                  (str "ALTER KEYSPACE " sc-db/keyspace " WITH replication = "
-                      "{'class': 'NetworkTopologyStrategy', '" dc "': " rf "}")
+                      "{'class': 'NetworkTopologyStrategy', '" dc "': ["
+                      (str/join ", " (map #(str "'" % "'") racks)) "]}")
                  {:read-timeout rf-timeout-ms}))
 
 (defn- change-rf!
-  "Steps the keyspace's RF via a node whose nodetool status answers, to the
-  op's value (the final generator's 3) or else to next-rf of its up normal
-  nodes."
+  "Steps the keyspace's rack list, one replica per rack, via a node whose
+  nodetool status answers: towards the op's value, a rack count (the final
+  generator's 3), or else by next-racks."
   [test op]
   (if-let [[node status] (some #(some->> (status-via test %) (vector %))
                                (shuffle (:nodes test)))]
-    (let [up-normal (count (filter #(= [:up :normal] [(:status %) (:state %)]) status))
-          conn      (sc/open test node)]
-      (try (let [[dc rf] (keyspace-rf (:session conn))
-                 to      (or (:value op) (next-rf rf up-normal))]
-             (if (or (nil? to) (= to rf))
-               {:node node, :from rf, :up-normal up-normal, :result :unchanged}
+    (let [live (set (keep #(when (= [:up :normal] [(:status %) (:state %)]) (:rack %))
+                          status))
+          conn (sc/open test node)]
+      (try (let [[dc racks] (keyspace-racks (:session conn))
+                 to         (when dc (next-racks racks live (:value op)))]
+             (cond
+               (nil? dc) {:node node, :result :no-rack-list}
+               (nil? to) {:node node, :from racks, :live live, :result :unchanged}
+               :else
                (let [t0 (System/nanoTime)
-                     r  (alter-rf! (:session conn) dc to)]
-                 {:node node, :from rf, :rf to, :up-normal up-normal, :result r
+                     r  (alter-racks! (:session conn) dc to)]
+                 {:node node, :from racks, :racks to, :rf (count to), :live live, :result r
                   ; The ALTER has no consistency clause: Scylla must keep it.
                   :consistency (keyspace-consistency (:session conn))
                   :secs (/ (Math/round (/ (- (System/nanoTime) t0) 1e7)) 100.0)})))
@@ -532,8 +558,9 @@
     {:result :no-node-answers}))
 
 (defn rf-package
-  "ALTER KEYSPACE replication factor changes between 2 and 4, one step every
-  :interval seconds; the final generator returns RF to 3. RF 2 with the
+  "ALTER KEYSPACE replication changes, one rack added or removed, between 2
+  and 4 racks, one step every :interval seconds; the final generator returns
+  to 3 racks. A keyspace without a rack list is left alone. RF 2 with the
   :remove fault can wedge: removing a replica at RF 2 loses the tablet
   group's majority. No guard: our mixes don't use remove."
   [opts]

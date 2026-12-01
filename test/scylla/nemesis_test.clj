@@ -160,16 +160,29 @@
         (is (= [:crashed "n1" dump]
                (n/restart-result "n1" "active" (str "Nov 15 n1 scylla[3]: n5 is banned from the cluster\n" dump))))))))
 
-(deftest next-rf-steps-by-one-within-bounds
-  (let [steps (fn [rf up] (set (repeatedly 100 #(n/next-rf rf up))))]
-    (is (= #{2 4} (steps 3 5)) "lowers as well as raises")
-    (is (= #{3} (steps 2 5)))
-    (is (= #{3} (steps 4 5)) "never above 4")
-    (is (= #{2 4} (steps 3 4)))
-    (is (= #{2} (steps 3 3)) "never above the up normal nodes")
-    (is (= #{3} (steps 2 3)) "a 3-node cluster still goes 2 <-> 3")
-    (is (= #{3} (steps 4 2)) "lowers by one even far above the bound")
-    (is (= #{nil} (steps 2 2)))))
+(deftest next-racks-steps-by-one-within-bounds
+  (let [steps (fn [racks live to]
+                (set (map #(some-> % sort vec) (repeatedly 100 #(n/next-racks racks live to)))))]
+    (is (= #{["a" "b"] ["a" "c"] ["b" "c"]} (steps ["a" "b" "c"] #{"a" "b" "c"} nil))
+        "three racks in all: only down")
+    (is (= #{["a" "b" "c"]} (steps ["a" "b"] #{"a" "b" "c"} nil)) "never below 2")
+    (is (= #{["a" "b"] ["a" "c"] ["b" "c"] ["a" "b" "c" "d"]}
+           (steps ["a" "b" "c"] #{"a" "b" "c" "d"} nil))
+        "lowers as well as raises")
+    (is (= #{["a" "b" "c"] ["a" "b" "d"] ["a" "c" "d"] ["b" "c" "d"]}
+           (steps ["a" "b" "c" "d"] #{"a" "b" "c" "d" "e"} nil))
+        "never above 4")
+    (is (= #{nil} (steps ["a" "b"] #{"a" "b"} nil)))
+    (is (= #{nil} (steps ["a" "b"] #{"a"} nil)) "a rack with no up normal node is not added")
+    (is (= #{["a" "b" "c"]} (steps ["a" "b"] #{"a" "b" "c"} 3)) "towards the given count")
+    (is (= #{nil} (steps ["a" "b" "c"] #{"a" "b" "c" "d"} 3)) "already there")))
+
+(deftest parse-racks-test
+  (is (= ["datacenter1" ["rack1" "rack2" "rack3"]]
+         (n/parse-racks {"class" "org.apache.cassandra.locator.NetworkTopologyStrategy"
+                         "datacenter1:1" "rack2" "datacenter1:0" "rack1" "datacenter1:2" "rack3"})))
+  (is (nil? (n/parse-racks nil)) "a keyspace with a numeric replication factor")
+  (is (nil? (n/parse-racks {"class" "x"}))))
 
 (deftest schema-steps-follow-schema
   (is (= #{:add-column :alter-props :create-decoy} (set (n/schema-steps [] false))))
