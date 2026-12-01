@@ -6,14 +6,12 @@ Nothing here is a reason to delete tests: both the SC and the EC tests are kept.
 
 ## Code
 
-- **The EC workloads do not run on the local cluster** (SCYLLADB-6820). `cas-register`, `counter`, `cmap`,
-  `cset`, `write-isolation`, `list-append`, `wr-register`, and `mv`, `batch-set`, `batch-return`
-  outside `test-all`. They are to be kept and made to run. Measured on 2026-12-01 with
-  `lein run test-all --nemesis none --time-limit 30 --no-install-scylla`: 7 of 7 crash in setup.
-  They create their keyspace with `SimpleStrategy`, and Scylla refuses that because tablets are on
-  by default: `SimpleStrategy doesn't support tablet replication`. By hand, the same statement
-  with `AND tablets = {'enabled': false}` is accepted. Nine files create the keyspace this way.
-  What fails after that is unknown: they were last run before the move to Jepsen 0.3.10.
+- **The EC workloads are only smoke-tested.** On 2026-12-01 each ran once for 30 s without
+  faults: `cas-register`, `counter`, `cmap`, `cset`, `write-isolation`, `list-append`,
+  `wr-register`, `batch-set`, `batch-return` valid, and `mv` invalid, which its own comment
+  expects. They have never run with faults on this cluster, and their client, `client.clj`, was
+  not reviewed against the client rules of [harness.md](harness.md). Their keyspace uses
+  `SimpleStrategy` on vnodes; a variant on tablets was not tried.
 - **`--install-scylla` is still the default.** Every SC run must pass `--no-install-scylla`.
   Without it Jepsen reinstalls Scylla and overwrites `scylla.yaml`, which removes the SC feature
   flag.
@@ -35,7 +33,44 @@ Nothing here is a reason to delete tests: both the SC and the EC tests are kept.
   `nemesis.clj` and parts of the old `db.clj` (wipe, `nodetool status` parser). Its unit tests
   cover only the choice of the next step.
 - **The client records a write as failed on `Unavailable` and `NoHostAvailable`.** This assumes
-  the coordinator did not start the write. Never disproved, never proved.
+  the coordinator did not start the write. Never disproved, never proved. Until it is,
+  [triage.md](triage.md) says how to treat an anomaly that depends on such a write.
+
+## Findings of the code review of 2026-12-01, not fixed
+
+An independent review of the whole harness read the code; nothing below was reproduced in a run.
+Confirm each with a run or a unit test before fixing it.
+
+- `nemesis.clj`, decommission result: `(first r)` on a keyword result such as `:conn-refused`
+  throws, so the operation is recorded as a crash and not with its result.
+- `sc/db.clj` `setup!`: a refused join anywhere in the last 500 journal lines makes it wipe the
+  node, also when the start failed for another reason. It should match only the `Startup failed`
+  line written after its own start.
+- `core.clj`, final phase: the log, the 10 s sleep and the final reads are one vector in one
+  phase, so the final reads of the workloads that have them do not wait for recovery.
+- `sc/db.clj` `start!` blocks, and it runs on the only nemesis thread for the `kill` and
+  `add-node` operations. A node that cannot finish its start under a partition blocks the thread
+  that would heal the partition.
+- `core.clj` `all-tests`: the standard fault sets are not expanded, so `test-all` and
+  `test-all-sc` without `--nemesis` run `membership` as a fault that only passes. `restart`,
+  `rf` and `schema` are in no standard set.
+- `nemesis.clj`, decommission: results such as `:remove-in-progress` or `:repair-failed` stay
+  pending, and the wipe operation can then wipe a live member.
+- `sc/db.clj` `setup!`: a node the previous test left wiped and disabled is started with seed
+  `n1`; if it is `n1`, it starts a cluster of its own.
+- `sc/client.clj`: `ReadFailureException` is treated as definite, so a write answered with it
+  becomes `:fail`.
+- `sc/wr_register.clj` `some-ok`: any successful operation counts. A run where every write was
+  rejected and every read returned nothing ends valid.
+- `nemesis.clj` `heal-all!` heals, resumes and starts nodes without a record in the history;
+  `db.clj` reports a repair as started also when the lock skipped it.
+- `sc/client.clj` `await-open` does not close the cluster object when its probe query throws.
+- Docstrings that contradict the code: `--no-install-scylla` in `core.clj` ("never touched"; a
+  decommissioned node is wiped), the header of `sc/client.clj` ("`:fail` only for reads"),
+  `journal-since-mark` in `db.clj`. Three comments point at a plan file that is not in this
+  repository.
+- Unit tests pin the timed-out-write rule only for `ServerError`, and nothing covers the result
+  handling of the topology operations.
 
 ## Checks
 
@@ -48,16 +83,15 @@ Nothing here is a reason to delete tests: both the SC and the EC tests are kept.
   temp directory.
 - **The help text of `--rate` is wrong.** It says "per thread"; the rate is the total.
 - **`sc-batch-isolation` has no failing canary.**
-- **The `rf` fault does nothing on builds since 2026-11-18** (SCYLLADB-6821). SC keyspaces now store a rack list,
-  not a number (SCYLLADB-6372). The fault parses the replication value as a number and sends
-  numeric `ALTER KEYSPACE` statements, which Scylla refuses for a rack-list keyspace. It needs a
-  rewrite to rack lists. Known from the code of the fault and of Scylla; not run.
+- **The `rf` fault cannot reach RF 4 here**: it adds or removes one rack, and the cluster has
+  three. It may remove a rack with live nodes and keep one whose only node is down. With
+  `--no-sc` the keyspace has no rack list and the fault does nothing.
 - **The topology faults do not know about racks.** They pick any node; Scylla refuses the last
   node of a rack. Expect refused decommissions that the fault records as failures.
-- **On older builds the `rf` fault stopped being useful after its first stuck change**:
-  SCYLLADB-4753 refused every later `ALTER KEYSPACE` for the rest of the run.
+- **The `rf` fault stops being useful after its first stuck change**: SCYLLADB-4753 then refuses
+  every later `ALTER KEYSPACE` for the rest of the run.
 - **`repair` may be a no-op on new builds.** Since late November 2026 Scylla refuses repair of SC
-  tables (commits 811dd64518, 9d0cd5c32c). Not checked what the `repair` fault does now.
+  tables (merge 9a293ab202). Not checked what the `repair` fault does now.
 
 ## Environment
 
@@ -68,8 +102,6 @@ Nothing here is a reason to delete tests: both the SC and the EC tests are kept.
   node's saved commitlog and said "known 5657" or "unexplained". It depended on four more scripts
   written during triage. With 5657 fixed it has little value; the manual signature is in
   [triage.md](triage.md).
-- **Old run data**: about 60 GB under `store/` in the checkouts used in November 2026
-  (`~/src/scylladb-jepsen`, `-exp`, `-exp2`, `-exp3`). Nothing reads it.
 
 ## Not covered by any run so far
 

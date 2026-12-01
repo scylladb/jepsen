@@ -42,31 +42,18 @@ What `test.py` can and cannot do, learned the hard way:
 | a bounded graceful stop | `server_stop_gracefully(timeout=N)` bounds only the client wait. Release the hang yourself, or the manager waits 600 s |
 | an operation that never returns | stop the node and gather the task with `return_exceptions=True`; else `after_test` waits about 11 minutes |
 
-## 3. Building and running, on this machine
+## 3. Building and running
 
-The Scylla checkout is `~/codebase/scylladb`: `origin` is the fork `temichus/scylladb`,
-`upstream` is `scylladb/scylladb`. Read that repository's own instructions first; this is what
-worked in November 2026.
+Follow the build and test instructions of `scylladb/scylladb` itself. Where its checkout is on
+this machine is not in this repository: ask the user if you do not know. What holds everywhere:
 
-- Work in `.worktrees/<name>`, on a branch cut from `upstream/master`.
-- A test-only change needs no build: link an existing build, `ln -s /build/<dir> build`,
-  `ln -s /testlog testlog`, `touch build.ninja`. `/build` and `/testlog` exist only inside the
-  toolchain container; list the build directories there with `ls /build`.
-- **One build at a time on this machine.** Before any build check
-  `pgrep -fl 'ninja|cmake|cargo build'` and
-  `podman ps --format '{{.Command}}' | grep -E 'ninja|configure'`. If one runs, wait. Tests may run
-  beside a build. A dev build takes about an hour.
-- Run, from the worktree, inside the toolchain container:
-
-  ```bash
-  ./tools/toolchain/dbuild -- sh -c 'export UV_PROJECT=$PWD/test UV_PROJECT_ENVIRONMENT=/build/test-dependencies/cpython-314-aarch64-linux-gnu && uv run --locked -- python -m pytest test/cluster/<file>.py --mode dev --tmpdir /testlog/<name> -v --repeat 5'
-  ```
-
+- Work on a branch cut from the upstream `master`, in its own worktree.
+- A test-only change needs no new build: reuse an existing build of the same base commit.
+- Run each case with `--repeat 5` in `dev` mode.
 - One `--tmpdir` per run. Two runs in one directory wipe each other's logs.
-- Logs of failed runs: `/testlog/<name>/dev/failed_test/<test>/scylla-N.log`. `/testlog` is
-  inside the podman volume, not on the host. Count failures by the directories there; a long
+- Count failures by the directories of failed runs under the tmpdir, `dev/failed_test/`. A long
   output can lose the pytest summary.
-- `dbuild` does not see the scratchpad. Pass the commands with `sh -c`.
+- A build takes about an hour. Check that no other build runs on the machine first.
 
 ## 4. Estimate the fix
 
@@ -106,19 +93,16 @@ Local work needs no permission. This does, each time, unless the task already ga
 
 | Action | Rule |
 | --- | --- |
-| push a branch to a fork | ask |
-| open a pull request | ask. Draft, from the fork, label `backport/none` (`gh api -X POST repos/scylladb/scylladb/issues/<N>/labels -f 'labels[]=backport/none'`). Get a cold review of the diff before the push |
-| pull request against `scylladb/jepsen` | ask. That repository is the home of this code. Until the setup for AI contributions is merged there, the work is on a branch of the fork `temichus/jepsen`; after the merge, branches and pull requests go to `scylladb/jepsen` |
-| new Jira issue | ask. The user files it or says yes. A bug of the harness goes under the epic `JIRA_EPIC` of `settings.env`, assigned to the user; a Scylla bug never goes there |
-| Jira comment | never post one: the connector signs it as Claude. Write the text and give it to the user to paste |
-| Confluence edit | ask. After a reproducer PR: one new row on the status page (id 487391248) and the issue key in its list |
+| push a branch | ask |
+| open a pull request, here or in `scylladb/scylladb` | ask. Open it as a draft. Get a cold review of the diff before the push. A reproducer PR in `scylladb/scylladb` gets the label `backport/none` (`gh api -X POST repos/scylladb/scylladb/issues/<N>/labels -f 'labels[]=backport/none'`) |
+| new Jira issue | ask. The user files it or says yes. A bug of the harness goes under the epic `JIRA_EPIC` of `settings.env`; a Scylla bug never goes there |
+| Jira comment | do not post one. Write the text and give it to the user |
+| the status page | ask. After a reproducer PR: one new row on the Confluence page `STATUS_PAGE` of `settings.env`, and the issue key in its list |
 | a posted comment, an existing status-page row | never edit. New findings go into a new comment or row |
 | a reproducer PR's branch | push only to that branch, after a review |
 
 Words:
 
-- Text on GitHub and Jira does not name Jepsen. It says "local fault-injection testing". The user
-  can lift this for one item.
 - A report lists only what the reader can open and act on: public branches, unfinished code. No
   local-only branches and no adjacent work by other people.
 - Name a pull request with its repository: `scylladb/scylladb#33096`, never "PR 5".

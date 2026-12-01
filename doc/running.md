@@ -13,9 +13,14 @@ There is one cluster per machine. The container names are fixed, and the control
 mounts the checkout that created it. Before `env-recreate`, check that nobody else uses the
 cluster: `docker ps` and `docker exec jepsen-control pgrep -f 'lein run'`.
 
-Needs Docker with about 16 GB of memory. Run every command from the repository root.
+Needs Docker with about 16 GB of memory, and on the host `bash`, `ssh-keygen`, `perl` and
+`python3`. Tested on macOS with Docker Desktop on arm64 only; on a Linux host expect files in
+`store/` owned by root. Run every command from the repository root.
 
 ## One test, step by step
+
+At the start of a task, take the newest Scylla first: `bash docker/bin/update-scylla`
+([which Scylla is under test](#which-scylla-is-under-test)). Not again until the task ends.
 
 1. Start a fresh cluster. This removes the old cluster and its data. On a machine with no Scylla
    image yet it builds one first, which takes a few minutes.
@@ -82,6 +87,11 @@ All four in a row: `lein run test-all-sc --nemesis partition ...` in place of
 `lein run test --workload ...`. Always pass `--nemesis`. Without it `test-all-sc` runs six fault
 sets, clock and membership among them.
 
+The EC workloads run the same way: `--workload cas-register`, `counter`, `cmap`, `cset`,
+`write-isolation`, `list-append`, `wr-register`, `mv`, `batch-set` or `batch-return`, or all of
+the first seven with `lein run test-all --nemesis ...`. `cas-register` needs `--concurrency 10n`.
+`mv` is expected to be invalid.
+
 ## Faults
 
 `--nemesis` takes a comma-separated list.
@@ -94,7 +104,7 @@ sets, clock and membership among them.
 | `restart` | graceful `systemctl restart` of one node, a minority, a majority or all | slow stops: 6327, 6334 |
 | `clock` | steps and skews the wall clock | 6011: every node fails to start |
 | `decommission`, `remove`, `repair` | topology changes; `membership` means all three | 4753; 5657 on builds without its fix |
-| `rf` | `ALTER KEYSPACE`, replication factor between 2 and 4. Broken on builds since 2026-11-18, see [debt.md](debt.md) | 4753; 5657 on builds without its fix |
+| `rf` | `ALTER KEYSPACE`: adds or removes one rack of the SC keyspace, between 2 and 4 racks, so between 2 and 3 here. Does nothing with `--no-sc` | 4753; 5657 on builds without its fix |
 | `schema` | adds and drops a column, alters the table, cycles a decoy table | 5027, together with `partition` and `restart` |
 | `none` | no faults | |
 

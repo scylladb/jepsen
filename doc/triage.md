@@ -61,8 +61,9 @@ Facts about the client and the environment to weigh first:
 - After any SIGKILL a lost committed entry may be SCYLLADB-4853, not a new bug: the nodes run
   with its workaround ([running.md](running.md#traps)).
 - The client records a write as failed (`:fail`) on `UnavailableException` and
-  `NoHostAvailableException`. If an anomaly involves the value of such a write, the harness lied:
-  the write happened. Fix the mapping to `:info`.
+  `NoHostAvailableException`, on the assumption that such a write was never started. If an
+  anomaly involves the value of such a write, the assumption was wrong for it: a harness bug.
+  Change the mapping to `:info`.
 - A failed read is always `:fail` and is never evidence of anything.
 - The keyspace `jepsen_sc` is dropped and created for each run. Rows cannot leak between runs.
 - The saved journal covers the whole life of the container, not only this run's restart. Check the

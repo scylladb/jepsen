@@ -56,7 +56,8 @@ The log must stay small:
 
 - One table row per run. A clean run gets no more than that row.
 - A run that is not clean gets one bullet of at most three lines: what, the verdict in bold, the
-  next step. The full triage note stays in the run directory under `store/`.
+  next step. The lead saves the full triage note as `triage.md` in the run directory under
+  `store/`.
 - `doc/hunts/` holds only the hunt in progress. When a hunt stops, fold it into the table in
   [what has been covered](#what-has-been-covered) and delete its file in the same commit. Git
   keeps the old text.
@@ -115,12 +116,9 @@ when the build has a fix for what blocked it.
 | `schema` alone (r48), in the mix (r49) | Nov | nothing new |
 | every fault together without `kill` and `clock` (r50) | Nov | first reproduction of SCYLLADB-5027; nothing new, the hunt stopped |
 | `partition`, `sc-register` only, 300 s; no faults, 30 s | 0.20261130 | clean. The first run on this build after the racks change |
-| EC workloads, no faults, 30 s | 0.20261130 | 7 of 7 crash in setup: harness, see [debt.md](debt.md) |
+| the ten EC workloads, no faults, 30 s each | 0.20261130 | nine valid; `mv` invalid, as its code expects |
+| `rf` alone, `sc-register`, 120 s | 0.20261130 | clean: 12 changes between 3 and 2 racks, all `:ok` |
 
 Never ran to the end: `kill` together with topology changes and `clock`. That is where a
 consistency bug is most likely. It needed fixes for 6011, 5657 and 4753; on 2026-12-01 only 5657
 is fixed.
-
-The raw log of the November rounds is not in this repository. It is attached to the Confluence
-page "Jepsen for Strong Consistency tables: report and proposal" (page 527303367,
-`jepsen-sc-notes.tar.gz`).

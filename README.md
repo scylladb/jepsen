@@ -9,8 +9,8 @@ instructions are in [CLAUDE.md](CLAUDE.md) and [doc/](doc/).
 
 ## Running locally
 
-Needs Docker with about 16 GB of memory. Nothing else: the control node and the Scylla nodes are
-containers built from `docker/`.
+Needs Docker with about 16 GB of memory. The control node and the Scylla nodes are containers
+built from `docker/`.
 
 ```
 bash docker/bin/env-recreate
@@ -27,7 +27,7 @@ used in long runs and the traps, is [doc/running.md](doc/running.md). How to rea
 
 `lein run test-all-sc --no-install-scylla ...` runs the `scylla.sc.*` workloads
 (`sc-register`, `sc-wr-register`, `sc-list-append`, `sc-batch-isolation`) against a
-cluster somebody else provisioned, on a keyspace created with `consistency = 'global'`
+cluster that is already installed, on a keyspace created with `consistency = 'global'`
 (`--no-sc` makes it eventually consistent: the canary, which must fail). Every write is sent
 once and a timed-out write stays `:info`; see `scylla.sc.client`.
 
@@ -41,10 +41,11 @@ from the model.
 
 `cas-register`, `counter`, `list-append`, `wr-register`, `mv` and the batch and collection
 workloads test eventually consistent tables with LWT, counters and collections, which SC tables
-reject. They are kept, but they do not run on the local cluster today: they create their keyspace
-with `SimpleStrategy`, which Scylla refuses when tablets are on ([doc/debt.md](doc/debt.md)).
+reject. They run on the local cluster too: `lein run test-all` or `lein run test -w NAME` with the
+same options as above. Their keyspace uses vnodes, not tablets. `cas-register` needs
+`--concurrency` to be a multiple of 10.
 
-Once your environment is ready, you should be able to run something like:
+An example from the original tests, on Scylla 4.2 with a Jepsen environment of Debian nodes:
 
 ```
 lein run test -w list-append --concurrency 10n -r 100 --max-writes-per-key 100 --nemesis partition

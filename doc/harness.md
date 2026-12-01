@@ -22,8 +22,9 @@ one that is.
    statement is marked non-idempotent. Speculative execution stays off. No loop re-sends a write
    on an error. A second send is a second write that the history does not know about.
 2. **A timed-out write is "outcome unknown"**, recorded as `:info`, never as `:fail`. `:fail`
-   claims the write did not happen, and on SC it may have. Only a read may become `:fail` on any
-   error.
+   claims the write did not happen, and on SC it may have. A read may become `:fail` on any
+   error. A write becomes `:fail` only when the error says it was never started: no host
+   reachable, or `Unavailable`.
 3. **No client timestamps.** SC decides the order and rejects `USING TIMESTAMP`. The client uses
    `ServerSideTimestampGenerator`.
 4. **Reads and writes at QUORUM.** SC rejects writes at the driver default LOCAL_ONE. A read at
@@ -38,7 +39,7 @@ than one partition, materialized views, secondary indexes, CDC. Lists work (`sc-
 
 Run them in the control container. "It compiles" is never enough.
 
-1. Unit tests. Expect `0 failures, 0 errors` (28 tests, 111 assertions on 2026-12-01).
+1. Unit tests. Expect `0 failures, 0 errors`.
 
    ```bash
    docker exec jepsen-control bash -lc 'cd /jepsen/scylla && lein test'

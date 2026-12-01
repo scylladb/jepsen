@@ -2,15 +2,12 @@
 
 AI agents develop and run this repository. The goal is to find ScyllaDB bugs.
 
-Its home is `scylladb/jepsen`. Until the setup for AI contributions is merged there, the work is
-on a branch of the fork `temichus/jepsen`.
-
 It holds two sets of tests, and both are kept:
 
 - **SC**: Strong Consistency (raft-replicated) tables. The current focus; most of these docs are
   about it.
 - **EC**: eventually consistent tables with LWT, counters, collections and batches. The original
-  tests. They do not run on the local cluster today: [doc/debt.md](doc/debt.md).
+  tests. Run with `test-all`; so far only smoke-tested here ([doc/debt.md](doc/debt.md)).
 
 Every test runs on this machine, on the Docker cluster in `docker/`. SCT (scylla-cluster-tests,
 the cloud test framework) is out of scope: do not restore or extend the SCT Jepsen jobs or the SCT
@@ -51,10 +48,11 @@ A bug hunt is this loop run in rounds: [doc/hunt.md](doc/hunt.md).
   anything that leaves the machine. The list is in
   [doc/reproducer.md](doc/reproducer.md#publishing).
 - Never commit `store/`. It holds raw run data, gigabytes per hunt.
-- Keep scripts in the repository, not in a temp directory. The hunt's runner scripts were lost to a
-  nightly `/tmp` cleanup once.
-- Test the newest Scylla master unless the user names another build. Take it at the start of a
-  task with `docker/bin/update-scylla`; the version must not change in the middle.
+- Keep scripts in the repository, not in a temp directory.
+- Test the newest Scylla master unless the user names another build. Start every task with
+  `docker/bin/update-scylla`; after that the version must not change until the task ends.
+- There is one cluster per machine. Before you recreate it, check that no other session uses it
+  ([doc/running.md](doc/running.md)).
 - Run anything longer than about 2 minutes in the background.
 - Save the machine's resources. Five nodes, no more. Use the shortest run that answers the
   question. Tear the cluster down when the task ends.
