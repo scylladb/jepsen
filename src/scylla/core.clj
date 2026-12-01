@@ -354,11 +354,14 @@
          (map scylla-test))))
 
 (defn all-sc-tests
-  "all-tests over the SC workloads: `test-all-sc`. --no-install-scylla and
-  --sc are what SCT passes; a workload or nemesis given on the CLI narrows
-  the matrix as in test-all."
+  "all-tests over the SC workloads: `test-all-sc`. Always as with
+  --no-install-scylla: installing rewrites scylla.yaml, which drops the SC
+  feature flag, and scylla.db never creates the SC keyspace. A workload or
+  nemesis given on the CLI narrows the matrix as in test-all."
   [opts]
-  (all-tests (update opts :workload #(or % sc-workloads))))
+  (all-tests (-> opts
+                 (assoc :install-scylla false)
+                 (update :workload #(or % sc-workloads)))))
 
 (defn -main
   "Handles CLI args."
