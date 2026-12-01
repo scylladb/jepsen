@@ -39,37 +39,38 @@ Nothing here is a reason to delete tests: both the SC and the EC tests are kept.
 ## Findings of the code review of 2026-12-01, not fixed
 
 An independent review of the whole harness read the code; nothing below was reproduced in a run.
-Confirm each with a run or a unit test before fixing it.
+Confirm each with a run or a unit test before fixing it. Each has a Jira issue under the epic of
+`settings.env`.
 
-- `nemesis.clj`, decommission result: `(first r)` on a keyword result such as `:conn-refused`
+- SCYLLADB-6822. `nemesis.clj`, decommission result: `(first r)` on a keyword result such as `:conn-refused`
   throws, so the operation is recorded as a crash and not with its result.
-- `sc/db.clj` `setup!`: a refused join anywhere in the last 500 journal lines makes it wipe the
+- SCYLLADB-6823. `sc/db.clj` `setup!`: a refused join anywhere in the last 500 journal lines makes it wipe the
   node, also when the start failed for another reason. It should match only the `Startup failed`
   line written after its own start.
-- `core.clj`, final phase: the log, the 10 s sleep and the final reads are one vector in one
+- SCYLLADB-6824. `core.clj`, final phase: the log, the 10 s sleep and the final reads are one vector in one
   phase, so the final reads of the workloads that have them do not wait for recovery.
-- `sc/db.clj` `start!` blocks, and it runs on the only nemesis thread for the `kill` and
+- SCYLLADB-6825. `sc/db.clj` `start!` blocks, and it runs on the only nemesis thread for the `kill` and
   `add-node` operations. A node that cannot finish its start under a partition blocks the thread
   that would heal the partition.
-- `core.clj` `all-tests`: the standard fault sets are not expanded, so `test-all` and
+- SCYLLADB-6826. `core.clj` `all-tests`: the standard fault sets are not expanded, so `test-all` and
   `test-all-sc` without `--nemesis` run `membership` as a fault that only passes. `restart`,
   `rf` and `schema` are in no standard set.
-- `nemesis.clj`, decommission: results such as `:remove-in-progress` or `:repair-failed` stay
+- SCYLLADB-6827. `nemesis.clj`, decommission: results such as `:remove-in-progress` or `:repair-failed` stay
   pending, and the wipe operation can then wipe a live member.
-- `sc/db.clj` `setup!`: a node the previous test left wiped and disabled is started with seed
+- SCYLLADB-6828. `sc/db.clj` `setup!`: a node the previous test left wiped and disabled is started with seed
   `n1`; if it is `n1`, it starts a cluster of its own.
-- `sc/client.clj`: `ReadFailureException` is treated as definite, so a write answered with it
+- SCYLLADB-6829. `sc/client.clj`: `ReadFailureException` is treated as definite, so a write answered with it
   becomes `:fail`.
-- `sc/wr_register.clj` `some-ok`: any successful operation counts. A run where every write was
+- SCYLLADB-6830. `sc/wr_register.clj` `some-ok`: any successful operation counts. A run where every write was
   rejected and every read returned nothing ends valid.
-- `nemesis.clj` `heal-all!` heals, resumes and starts nodes without a record in the history;
+- SCYLLADB-6831. `nemesis.clj` `heal-all!` heals, resumes and starts nodes without a record in the history;
   `db.clj` reports a repair as started also when the lock skipped it.
-- `sc/client.clj` `await-open` does not close the cluster object when its probe query throws.
-- Docstrings that contradict the code: `--no-install-scylla` in `core.clj` ("never touched"; a
+- SCYLLADB-6832. `sc/client.clj` `await-open` does not close the cluster object when its probe query throws.
+- SCYLLADB-6833. Docstrings that contradict the code: `--no-install-scylla` in `core.clj` ("never touched"; a
   decommissioned node is wiped), the header of `sc/client.clj` ("`:fail` only for reads"),
   `journal-since-mark` in `db.clj`. Three comments point at a plan file that is not in this
   repository.
-- Unit tests pin the timed-out-write rule only for `ServerError`, and nothing covers the result
+- SCYLLADB-6833. Unit tests pin the timed-out-write rule only for `ServerError`, and nothing covers the result
   handling of the topology operations.
 
 ## Checks
