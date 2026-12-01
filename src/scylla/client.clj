@@ -295,8 +295,11 @@
          ; which *would* be helpful if we didn't already have to catch the
          ; Cassandra driver exceptions on our own. We extract the cause of the
          ; ex-info in this case, and try remapping it.
+         ; The cause is nil for driver exceptions that have none; the driver
+         ; exception itself is then in :exception (see scylla.sc.client).
          (catch [:type :qbits.alia/execute] e#
-           (remap-errors-helper (throw (:cause ~'&throw-context))))))
+           (remap-errors-helper (throw (or (:cause ~'&throw-context)
+                                           (:exception e#)))))))
 
 (defmacro slow-no-host-available
   "Introduces artificial latency for NoHostAvailableExceptions, which
