@@ -158,7 +158,7 @@
         (a/execute s (h/create-keyspace
                        :jepsen_keyspace
                        (h/if-exists false)
-                       (h/with c/keyspace-opts)))
+                       (h/with (c/keyspace-opts test))))
         (a/execute s (h/use-keyspace :jepsen_keyspace))
         (doseq [t (all-tables test)]
           (a/execute s (h/create-table
@@ -207,7 +207,7 @@
         (a/execute s (h/create-keyspace
                        :jepsen_keyspace
                        (h/if-exists false)
-                       (h/with c/keyspace-opts)))
+                       (h/with (c/keyspace-opts test))))
         (a/execute s (h/use-keyspace :jepsen_keyspace))
         (a/execute s (h/create-table
                        :maps

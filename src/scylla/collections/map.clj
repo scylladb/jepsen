@@ -29,7 +29,7 @@
           (c/retry-each
             (alia/execute s (create-keyspace :jepsen_keyspace
                                              (if-exists false)
-                                             (with c/keyspace-opts)))
+                                             (with (c/keyspace-opts test))))
             (alia/execute s (use-keyspace :jepsen_keyspace))
             (alia/execute s (create-table :maps
                                           (if-exists false)

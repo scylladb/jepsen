@@ -28,7 +28,7 @@
             (alia/execute c (create-keyspace
                               :jepsen_keyspace
                               (if-exists false)
-                              (with c/keyspace-opts)))
+                              (with (c/keyspace-opts test))))
             (alia/execute c (use-keyspace :jepsen_keyspace))
             (alia/execute c (create-table
                               :map
