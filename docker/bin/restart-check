@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# End-of-run check: restart Scylla on every node at once; every node must then
+# serve CQL. This check, not the checkers, found most of the Scylla bugs.
+#
+# usage: restart-check [RUN_DIR]     default RUN_DIR: the newest run under store/
+#
+# Saves into RUN_DIR, because the evidence dies with the cluster:
+#   nX.journal    the node's whole scylla-server journal, restart included
+#   nX-raft.tgz   commitlog and system.raft_groups of each node that stayed down
+# Exit 1 if a node is down or the cluster split.
+set -u
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+run=${1:-$(ls -td "$ROOT"/store/*/20*T*Z 2>/dev/null | head -1)}
+NODES=$(docker ps --format '{{.Names}}' | grep '^jepsen-n' | sort -V)
+[ -n "$NODES" ] || { echo "  no jepsen-n* containers running"; exit 1; }
+bad=0
+t0=$(date +%s)
+for c in $NODES; do docker exec "$c" systemctl restart scylla-server >/dev/null 2>&1 & done
+wait
+sleep 60
+# A wiped seed can bootstrap a second cluster: then the test ran against two.
+g0=$(for c in $NODES; do docker exec "$c" journalctl -u scylla-server --no-pager | grep -c 'bootstrapping group 0 from scratch'; done | paste -sd+ - | bc)
+[ "$g0" -gt 1 ] && { echo "  SPLIT: $g0 group 0 bootstraps from scratch"; bad=1; }
+down=""
+for c in $NODES; do
+  n=${c#jepsen-}
+  docker exec "$c" sh -c "cqlsh $n -e 'select cluster_name from system.local' >/dev/null 2>&1" && continue
+  down="$down $n"; bad=1
+  echo "  $n down: $(docker exec "$c" journalctl -u scylla-server --no-pager --since "@$t0" | grep -E 'Startup failed|decommissioned|banned|moved' | tail -1 | cut -c1-260)"
+done
+[ -z "$down" ] && echo "  restart check: all nodes serve CQL"
+if [ -d "$run" ]; then
+  for c in $NODES; do docker exec "$c" journalctl -u scylla-server --no-pager > "$run/${c#jepsen-}.journal" 2>&1; done
+  for n in $down; do docker exec "jepsen-$n" sh -c 'cd /var/lib/scylla && tar czf - commitlog data/system/raft_groups-*' > "$run/$n-raft.tgz" 2>/dev/null; done
+  echo "  journals saved in $run"
+else
+  echo "  no run dir, journals not saved"
+fi
+exit $bad

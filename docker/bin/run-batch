@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Runs every job with every workload, each test on a fresh 5-node cluster,
+# followed by the restart check. This is how every bug-hunt round was run.
+#
+#   JOBS       one job per line: "nemesis|extra lein args|time-limit seconds"
+#   WORKLOADS  default: the four sc-* workloads
+#   CONC       --concurrency, default 5n
+#   CAP        seconds a test may run past its time limit before it is killed, default 900
+#
+# Example, one 5-minute test:
+#   JOBS='partition||300' WORKLOADS=sc-register bash docker/bin/run-batch
+#
+# Prints one "== " line per test, then the verdict and what the restart check
+# found. Run it in the background with the output in a file.
+BIN=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$BIN/../.." && pwd)
+# A sleeping Mac freezes the cluster and steps every node's clock (doc/running.md).
+command -v caffeinate >/dev/null && caffeinate -i -w $$ &
+COMMON="--concurrency ${CONC:-5n} --no-install-scylla --node n1 --node n2 --node n3 --node n4 --node n5 --username root --ssh-private-key /root/.ssh/id_rsa"
+while IFS='|' read -r nem extra tl; do
+  [ -z "$nem" ] && continue
+  for w in ${WORKLOADS:-sc-register sc-wr-register sc-list-append sc-batch-isolation}; do
+    for _ in 1 2 3; do bash "$BIN/env-recreate" 5 | grep -q 'up on 5 of 5' && break; sleep 30; done
+    docker exec jepsen-n5 true 2>/dev/null || { echo "== SKIP $nem $w: env did not come up $(date -u +%T)"; continue; }
+    mark=$(mktemp)
+    echo "== $nem $extra tl=$tl $w $(date -u +%T)"
+    docker exec jepsen-control timeout $((tl + ${CAP:-900})) bash -lc "cd /jepsen/scylla && lein run test --workload $w --nemesis $nem --time-limit $tl $extra $COMMON" 2>&1 | grep -E 'Everything looks good|Analysis invalid|Errors occurred|Test crashed!' | tail -2
+    [ "${PIPESTATUS[0]}" -eq 124 ] && echo "  TIMEOUT after $((tl + ${CAP:-900})) s"
+    run=$(ls -td "$ROOT"/store/*/20*T*Z 2>/dev/null | head -1)
+    [ "$run" -nt "$mark" ] || run=/nonexistent
+    rm -f "$mark"
+    bash "$BIN/restart-check" "$run"
+    # :restart nemesis outcomes that are not a clean restart.
+    grep -aoE '\[:(start-failed|crashed|not-up) "n[0-9]"[^]]{0,200}' "$run/history.txt" 2>/dev/null | cut -c1-220 | sort | uniq -c | sed 's/^/  restart: /'
+  done
+done <<< "$JOBS"
+echo "== done $(date -u +%T)"
