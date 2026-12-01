@@ -2,10 +2,13 @@
 # Fresh local cluster: removes the old one with all its data, starts N nodes
 # (default 5) and one control node, starts Scylla and waits for CQL.
 # Prints "env: cql up on X of N nodes"; exit 1 unless X = N.
+# Never changes the Scylla version: that is docker/bin/update-scylla, which
+# this script runs only when there is no Scylla image yet.
 # Compose output goes to docker/env-recreate.log.
 set -u
 N=${1:-5}
 cd "$(dirname "$0")/.." || exit 1
+docker image inspect jepsen-scylla:current >/dev/null 2>&1 || bash bin/update-scylla || exit 1
 {
   bash bin/up --init-only -n "$N"
   docker compose -p jepsen -f docker-compose.yml down -v --remove-orphans
@@ -24,5 +27,5 @@ for _ in $(seq 1 60); do
   [ "$ok" -eq "$N" ] && break
   sleep 5
 done
-echo "env: cql up on $ok of $N nodes, $(docker exec jepsen-n1 scylla --version 2>/dev/null)"
+echo "env: cql up on $ok of $N nodes, image of $(docker image inspect -f '{{.Created}}' jepsen-scylla:current | cut -c1-10), $(docker exec jepsen-n1 scylla --version 2>/dev/null)"
 [ "$ok" -eq "$N" ]

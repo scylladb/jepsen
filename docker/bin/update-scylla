@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Builds the node base image with the Scylla that settings.env names, by
+# default the newest master. This is the only command that changes the Scylla
+# version: run it at the start of a task or a hunt, never in the middle.
+# Takes a few minutes. Build output goes to docker/update-scylla.log.
+set -eu
+DOCKER=$(cd "$(dirname "$0")/.." && pwd)
+. "$DOCKER/../settings.env"
+ver() { docker run --rm --entrypoint scylla jepsen-scylla:current --version 2>/dev/null || echo none; }
+old=$(ver)
+docker build --pull --no-cache -t jepsen-scylla:current --build-arg "SCYLLA_LIST=$SCYLLA_LIST" \
+  -f "$DOCKER/node/Dockerfile.scylla" "$DOCKER/node" > "$DOCKER/update-scylla.log" 2>&1 ||
+  { echo "scylla: build failed, see docker/update-scylla.log"; exit 1; }
+echo "scylla: $old -> $(ver)"
