@@ -129,16 +129,6 @@
        (info "merged nodetool status:\n"))
   status)
 
-(defn decommission-node!
-  "Decommissions a single node."
-  [test node]
-  (c/on-nodes test [node]
-              (fn [_ _]
-                (c/su
-                  (info "Decommissioning" node)
-                  (info "Nodetool decommission returned"
-                        (c/exec :nodetool :decommission))))))
-
 (def remove-timeout
   "Seconds to wait for `nodetool removenode`/`decommission` to return.
   Upstream used 5 s and let the command run on while the nemesis wiped the
@@ -184,22 +174,36 @@
 
 (def repair-log "/tmp/jepsen-repair.log")
 
+(def repair-lock "/tmp/jepsen-repair.lock")
+
 (defn repair-node!
-  "Starts a nodetool repair on a single node and returns. Waiting blocked the
-  one nemesis worker for the whole timeout whenever a fault it can't heal
-  meanwhile stalled the repair; nothing reads the result."
+  "Starts a repair on a single node and returns [:repair-started node], or
+  [:repair-skipped node] when the node's previous one still runs. Waiting
+  blocked the one nemesis worker for the whole timeout whenever a fault it
+  can't heal meanwhile stalled the repair; nothing reads the result.
+
+  Two commands, because each covers what the other skips: `nodetool repair`
+  the keyspaces on vnodes (the eventually consistent workloads' one), and
+  `nodetool cluster repair` the keyspaces on tablets. Output and errors go to
+  repair-log."
   [test node]
-  (c/on-nodes test [node]
-              (fn [_ _]
-                (c/su
-                  (info "Repairing" node)
-                  ; Plain `nodetool repair` skips tablet keyspaces
-                  ; ("Do not use nodetool repair for tablet keyspaces").
-                  ; flock: at most one per node, however long they stall.
-                  (c/exec :sh :-c (str "nohup flock -n /tmp/jepsen-repair.lock"
-                                       " timeout 600 nodetool cluster repair"
-                                       " < /dev/null >> " repair-log " 2>&1 &")))))
-  [:repair-started node])
+  (let [out (get (c/on-nodes
+                   test [node]
+                   (fn [_ _]
+                     (c/su
+                       (info "Repairing" node)
+                       ; flock: at most one per node, however long they stall.
+                       (c/exec :sh :-c
+                               ; A timeout each: a stalled first repair
+                               ; must not cost the second its turn.
+                               (str "if flock -n " repair-lock " true; then"
+                                    " nohup flock -n " repair-lock " sh -c"
+                                    " 'timeout 300 nodetool repair;"
+                                    " timeout 300 nodetool cluster repair'"
+                                    " < /dev/null >> " repair-log " 2>&1 & echo started;"
+                                    " else echo skipped; fi")))))
+                 node)]
+    [(if (= "started" out) :repair-started :repair-skipped) node]))
 
 (defn wait-for-recovery
   "Waits for the driver to report all nodes are up"
