@@ -1,5 +1,5 @@
 (ns scylla.sc.db
-  "A DB for clusters somebody else installed and configured: SCT, or the
+  "A DB for clusters somebody else installed and configured, such as the
   local Docker nodes. It deletes data only of a node the membership nemesis
   left decommissioned, and then points that node's seeds at the other nodes
   in scylla.yaml; otherwise it only starts, stops, kills and pauses Scylla,
@@ -36,17 +36,24 @@
   "Drops and creates the keyspace via `node`, so every run starts with no
   rows and with the consistency this run asked for (data outlives a test,
   and IF NOT EXISTS would keep the previous run's SC or EC keyspace). DDL,
-  so retried while the cluster settles."
+  so retried while the cluster settles.
+
+  It is created only for the scylla.sc.* workloads (:sc-keyspace?): the
+  others never use it, and on a cluster without the SC feature flag creating
+  it fails. It is dropped for every run, so a fault never acts on the
+  keyspace of an earlier test."
   [test node]
   (let [conn (sc/open test node)]
-    (try (info "creating keyspace:" (create-keyspace-cql test))
-         (sc/retry-each
-           (sc/execute (:session conn) (str "DROP KEYSPACE IF EXISTS " keyspace))
-           (sc/execute (:session conn) (create-keyspace-cql test)))
+    (try (sc/retry-each
+           (sc/execute (:session conn) (str "DROP KEYSPACE IF EXISTS " keyspace)))
+         (when (:sc-keyspace? test)
+           (info "creating keyspace:" (create-keyspace-cql test))
+           (sc/retry-each
+             (sc/execute (:session conn) (create-keyspace-cql test))))
          (finally (sc/close! conn)))))
 
 (def log-file
-  "Scylla logs to journald on both SCT and the local nodes; we export the
+  "Scylla logs to journald on the nodes; we export the
   unit's journal here for Jepsen to download."
   "/var/log/scylla-jepsen.log")
 
@@ -71,7 +78,7 @@
       ; Undo a previous membership nemesis, which hides the binary.
       (sdb/enable!)
       ; First boot of a fresh cluster must be one node at a time.
-      (sdb/wait-for-previous test node)
+      (sdb/wait-for-previous test node sc/await-open)
       (let [t1 (util/linear-time-nanos)]
         (try+ (db/start! this test node)
               (catch [:exit 1] _

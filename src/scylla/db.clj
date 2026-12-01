@@ -485,18 +485,21 @@
 
 (defn wait-for-previous
   "If it is not the first node on the list of nodes,
-  it waits until the previous node from the list is bootstrapped."
-  [test node]
-  (let [nodes (:nodes test)
-        fst (first nodes)]
-    (when (not= node fst)
-        (loop [[previous & tail] nodes]
-            (if (= node (first tail))
-                (do
-                  (info "Waiting for" previous)
-                  (sc/close! (sc/await-open test previous))
-                  (info previous "is available"))
-                (recur tail))))))
+  it waits until the previous node from the list is bootstrapped. await-open
+  is the function that blocks until a node serves CQL; scylla.sc.db passes
+  its own, which also retries when alia wraps the driver's exception."
+  ([test node] (wait-for-previous test node sc/await-open))
+  ([test node await-open]
+   (let [nodes (:nodes test)
+         fst (first nodes)]
+     (when (not= node fst)
+       (loop [[previous & tail] nodes]
+         (if (= node (first tail))
+           (do
+             (info "Waiting for" previous)
+             (sc/close! (await-open test previous))
+             (info previous "is available"))
+           (recur tail)))))))
 
 (defn db
   "Sets up and tears down ScyllaDB"

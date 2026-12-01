@@ -200,6 +200,8 @@
            opts
            (dissoc workload :generator :final-generator) ; These we handle
            {:checker      checker
+            ; scylla.sc.db creates the SC keyspace only for these.
+            :sc-keyspace? (boolean (some #{(:workload opts)} sc-workloads))
             :name         (str (name (:workload opts))
                                (when (:lwt opts) " lwt")
                                (when-let [wc (:write-consistency opts)]
@@ -241,7 +243,7 @@
     :parse-fn parse-long
     :validate [pos? "must be positive"]]
 
-   [nil "--[no-]install-scylla" "Install and configure ScyllaDB during tests. With --no-install-scylla the cluster is taken as it is: scylla.yaml and the data directory are never touched (scylla.sc.db)."
+   [nil "--[no-]install-scylla" "Install and configure ScyllaDB during tests. With --no-install-scylla the cluster is taken as it is (scylla.sc.db): Scylla is not installed or configured, so --hinted-handoff, --phi-level, --logger-log-level and --trace-cql have no effect, and data is deleted only on a node the membership nemesis left decommissioned."
     :default true]
 
    [nil "--local-deb FILE" "If given, installs the local .deb file on top of the existing Scylla installation."]
