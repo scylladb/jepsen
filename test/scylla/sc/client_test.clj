@@ -52,3 +52,13 @@
     (is (= :info (:type (c/with-errors {:f :write}
                           (try (e) (catch Exception x
                                      (throw (ex-info "x" {:type :qbits.alia/execute} x))))))))))
+
+(deftest alia-error-without-cause-test
+  ; A refused statement reaches us as alia's ex-info with the driver
+  ; exception in :exception and no cause. It must surface as itself, not as
+  ; an NPE from (throw nil).
+  (let [x (com.datastax.driver.core.exceptions.InvalidQueryException. "refused")]
+    (is (identical? x (try (c/remap-errors
+                             (throw (ex-info "Query execution failed"
+                                             {:type :qbits.alia/execute :exception x})))
+                           (catch Throwable t t))))))

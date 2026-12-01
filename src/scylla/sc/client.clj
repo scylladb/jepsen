@@ -190,10 +190,14 @@
   exceptions for ease of processing."
   [& body]
   `(try+ (remap-errors-helper ~@body)
-         ; Alia sometimes wraps driver exceptions in its own ex-info; unwrap
-         ; and remap the cause.
+         ; Alia wraps driver exceptions in its own ex-info; unwrap and remap.
+         ; The ex-info's cause is the driver exception's own cause. Some
+         ; driver exceptions have none (InvalidConfigurationInQueryException,
+         ; a refused CREATE KEYSPACE): then rethrow the driver exception
+         ; itself, never nil.
          (catch [:type :qbits.alia/execute] e#
-           (remap-errors-helper (throw (:cause ~'&throw-context))))))
+           (remap-errors-helper (throw (or (:cause ~'&throw-context)
+                                           (:exception e#)))))))
 
 (defn known-error?
   "For use in try+ catch expressions: is this thrown object one we generated?"

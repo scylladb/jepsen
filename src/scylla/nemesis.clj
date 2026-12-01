@@ -491,7 +491,12 @@
   (try (sc/execute session stmt opts)
        :ok
        (catch Exception e
-         (let [e (if (instance? clojure.lang.ExceptionInfo e) (or (ex-cause e) e) e)]
+         ; alia's ex-info: its cause is the driver exception's own cause (the
+         ; same class), and nil when that has none. Then the driver exception
+         ; is only in :exception (see sc/remap-errors).
+         (let [e (if (instance? clojure.lang.ExceptionInfo e)
+                   (or (ex-cause e) (:exception (ex-data e)) e)
+                   e)]
            (if (instance? com.datastax.driver.core.exceptions.OperationTimedOutException e)
              :timeout
              (.getMessage e))))))
