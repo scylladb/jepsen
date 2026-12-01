@@ -17,8 +17,8 @@ Needs Docker with about 16 GB of memory. Run every command from the repository r
 
 ## One test, step by step
 
-1. Start a fresh cluster. This removes the old cluster and its data. The first time it builds two
-   images, which takes a few minutes.
+1. Start a fresh cluster. This removes the old cluster and its data. On a machine with no Scylla
+   image yet it builds one first, which takes a few minutes.
 
    ```bash
    bash docker/bin/env-recreate
@@ -163,19 +163,20 @@ docker compose -p jepsen down -v
 
 ## Which Scylla is under test
 
-The node image installs Scylla `master:latest` when the image is built. There is no version pin.
-`env-recreate` rebuilds the image whenever Docker's build cache misses, for example after the
-Debian base image moved, and the cluster then runs that day's master. So:
+The newest master build, unless the user names another one. The version must not change in the
+middle of a piece of work.
 
-- Read the version that `env-recreate` prints, every time. Do not assume it is last week's.
-- A new build changes which known bugs apply. Check their status in Jira and whether the fix
-  commit is in the build: the version ends with the commit hash.
-- To force today's master, build one node without the cache, then run `env-recreate`. The
-  compose file exists once `env-recreate` has run once:
-
-  ```bash
-  docker compose --compatibility -p jepsen -f docker/docker-compose.yml build --no-cache n1
-  ```
+- `docker/bin/update-scylla` is the only command that changes the version. It builds the node
+  base image `jepsen-scylla:current` from the apt list file named in `settings.env`
+  (`SCYLLA_LIST`, by default the newest master). It prints the old and the new version and takes
+  a few minutes.
+- Run it **at the start** of a task or a hunt. Never in the middle of a hunt, and never between a
+  failing run and its triage.
+- `env-recreate` and `run-batch` never change the version. `env-recreate` prints it, with the
+  date the image was built.
+- If the user names another build, put its list file into `SCYLLA_LIST` and run `update-scylla`.
+- A new build changes which known bugs apply. Check their status in Jira, and the fix dates in
+  [triage.md](triage.md).
 
 ## Traps
 
@@ -207,7 +208,8 @@ Debian base image moved, and the cluster then runs that day's master. So:
 | --- | --- | --- |
 | JDK 17 from apt | `control/Dockerfile` | arm64 hosts. Jepsen 0.3.10 is the newest release that runs on JDK 17 |
 | This repository is mounted, not copied | `template/docker-compose.yml.tpl` | upstream expects the Jepsen monorepo as the parent directory |
-| Scylla pre-installed, developer mode, service disabled | `node/Dockerfile` | the tests run with `--no-install-scylla`: Jepsen starts, stops and kills Scylla and never installs or configures it |
+| Scylla pre-installed, developer mode, service disabled | `node/Dockerfile.scylla` | the tests run with `--no-install-scylla`: Jepsen starts, stops and kills Scylla and never installs or configures it |
+| The node image is built in two steps: a base with Scylla, then the boot scripts | `node/Dockerfile.scylla`, `node/Dockerfile` | a rebuild of the scripts cannot pull a newer Scylla |
 | `scylla.yaml` written at boot: addresses, seed `n1`, the rack, the SC feature flag, the 4853 workaround, `--smp 2`, 2 GiB | `node/configure-scylla.sh` | Jepsen no longer configures the nodes |
-| `/usr/sbin/tcpdump` symlink | `node/Dockerfile` | Jepsen hard-codes that path |
+| `/usr/sbin/tcpdump` symlink | `node/Dockerfile.scylla` | Jepsen hard-codes that path |
 | ed25519 key | `bin/up` | Debian 12 sshd rejects the RSA SHA-1 signature of Jepsen's ssh library |

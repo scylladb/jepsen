@@ -108,8 +108,8 @@ Local work needs no permission. This does, each time, unless the task already ga
 | --- | --- |
 | push a branch to a fork | ask |
 | open a pull request | ask. Draft, from the fork, label `backport/none` (`gh api -X POST repos/scylladb/scylladb/issues/<N>/labels -f 'labels[]=backport/none'`). Get a cold review of the diff before the push |
-| pull request against `scylladb/jepsen` | not unless the user asks for it |
-| new Jira issue | ask. The user files it or says yes |
+| pull request against `scylladb/jepsen` | ask. That repository is the home of this code. Until the setup for AI contributions is merged there, the work is on a branch of the fork `temichus/jepsen`; after the merge, branches and pull requests go to `scylladb/jepsen` |
+| new Jira issue | ask. The user files it or says yes. A bug of the harness goes under the epic `JIRA_EPIC` of `settings.env`, assigned to the user; a Scylla bug never goes there |
 | Jira comment | never post one: the connector signs it as Claude. Write the text and give it to the user to paste |
 | Confluence edit | ask. After a reproducer PR: one new row on the status page (id 487391248) and the issue key in its list |
 | a posted comment, an existing status-page row | never edit. New findings go into a new comment or row |

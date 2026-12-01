@@ -1,11 +1,12 @@
 # Known debt
 
 A list for future agents. None of it is in progress. Do not start an item without the user's word.
+Items that are bugs of the harness have a Jira issue under the epic named in `settings.env`.
 Nothing here is a reason to delete tests: both the SC and the EC tests are kept.
 
 ## Code
 
-- **The EC workloads do not run on the local cluster.** `cas-register`, `counter`, `cmap`,
+- **The EC workloads do not run on the local cluster** (SCYLLADB-6820). `cas-register`, `counter`, `cmap`,
   `cset`, `write-isolation`, `list-append`, `wr-register`, and `mv`, `batch-set`, `batch-return`
   outside `test-all`. They are to be kept and made to run. Measured on 2026-12-01 with
   `lein run test-all --nemesis none --time-limit 30 --no-install-scylla`: 7 of 7 crash in setup.
@@ -47,7 +48,7 @@ Nothing here is a reason to delete tests: both the SC and the EC tests are kept.
   temp directory.
 - **The help text of `--rate` is wrong.** It says "per thread"; the rate is the total.
 - **`sc-batch-isolation` has no failing canary.**
-- **The `rf` fault does nothing on builds since 2026-11-18.** SC keyspaces now store a rack list,
+- **The `rf` fault does nothing on builds since 2026-11-18** (SCYLLADB-6821). SC keyspaces now store a rack list,
   not a number (SCYLLADB-6372). The fault parses the replication value as a number and sends
   numeric `ALTER KEYSPACE` statements, which Scylla refuses for a rack-list keyspace. It needs a
   rewrite to rack lists. Known from the code of the fault and of Scylla; not run.
@@ -60,9 +61,8 @@ Nothing here is a reason to delete tests: both the SC and the EC tests are kept.
 
 ## Environment
 
-- **No Scylla version pin.** The node image takes `master:latest` at build time
-  ([running.md](running.md#which-scylla-is-under-test)). Two hunts can run different builds
-  without anyone choosing that.
+- **An older Scylla build was never installed through `SCYLLA_LIST`.** The setting takes any apt
+  list file; only the newest master was tried.
 - **One clock for all containers.** Clock skew between nodes cannot be tested here.
 - **The automatic check for SCYLLADB-5657 was not brought over.** `check5657.py` replayed a
   node's saved commitlog and said "known 5657" or "unexplained". It depended on four more scripts

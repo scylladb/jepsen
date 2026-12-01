@@ -18,8 +18,8 @@ docker exec jepsen-control bash -lc 'cd /jepsen/scylla && lein run test --worklo
 bash docker/bin/restart-check
 ```
 
-The first command starts a fresh cluster, the second runs one test, the third restarts every node
-and saves the node logs. Results are in `store/latest`. The full guide, with the faults, the load
+The first command starts a fresh cluster (and builds the Scylla image if there is none), the
+second runs one test, the third restarts every node and saves the node logs. Results are in `store/latest`. The full guide, with the faults, the load
 used in long runs and the traps, is [doc/running.md](doc/running.md). How to read a result is
 [doc/triage.md](doc/triage.md).
 

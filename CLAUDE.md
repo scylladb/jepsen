@@ -2,6 +2,9 @@
 
 AI agents develop and run this repository. The goal is to find ScyllaDB bugs.
 
+Its home is `scylladb/jepsen`. Until the setup for AI contributions is merged there, the work is
+on a branch of the fork `temichus/jepsen`.
+
 It holds two sets of tests, and both are kept:
 
 - **SC**: Strong Consistency (raft-replicated) tables. The current focus; most of these docs are
@@ -30,7 +33,8 @@ integration.
    anything new.
 4. **If it is Jepsen** (harness, nemesis, checker, client, environment): fix the test.
    [doc/harness.md](doc/harness.md) has the rules. Every Clojure change gets a cold review: a
-   review by an agent that sees the diff and not your reasoning.
+   review by an agent that sees the diff and not your reasoning. A harness bug you do not fix now
+   becomes a Jira bug under the epic in `settings.env`: propose it to the user.
 5. **If it is Scylla**: write a deterministic reproducer for `test.py`, Scylla's own test runner
    ([doc/reproducer.md](doc/reproducer.md)). Then estimate the size of the fix.
    - Simple: write the fix and prove it with the reproducer.
@@ -49,6 +53,8 @@ A bug hunt is this loop run in rounds: [doc/hunt.md](doc/hunt.md).
 - Never commit `store/`. It holds raw run data, gigabytes per hunt.
 - Keep scripts in the repository, not in a temp directory. The hunt's runner scripts were lost to a
   nightly `/tmp` cleanup once.
+- Test the newest Scylla master unless the user names another build. Take it at the start of a
+  task with `docker/bin/update-scylla`; the version must not change in the middle.
 - Run anything longer than about 2 minutes in the background.
 - Save the machine's resources. Five nodes, no more. Use the shortest run that answers the
   question. Tear the cluster down when the task ends.
@@ -76,5 +82,6 @@ A bug hunt is this loop run in rounds: [doc/hunt.md](doc/hunt.md).
 | `src/scylla/nemesis.clj`, `src/scylla/core.clj` | faults and the CLI, shared by SC and EC |
 | `src/scylla/*.clj` (the rest) | the EC workloads and their client |
 | `docker/` | the local cluster and the run scripts |
+| `settings.env` | the Jira epic for harness bugs, and which Scylla to test |
 | `doc/hunts/` | the log of the hunt in progress. Finished hunts are one table in doc/hunt.md |
 | `store/` | run data, never committed |
