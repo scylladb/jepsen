@@ -61,8 +61,6 @@ A list for future agents. None of it is in progress. Do not start an item withou
   ([running.md](running.md#which-scylla-is-under-test)). Two hunts can run different builds
   without anyone choosing that.
 - **One clock for all containers.** Clock skew between nodes cannot be tested here.
-- **Each fresh cluster downloads the Maven dependencies again**, about a minute. The control
-  container has no volume for `~/.m2`.
 - **The automatic check for SCYLLADB-5657 was not brought over.** `check5657.py` replayed a
   node's saved commitlog and said "known 5657" or "unexplained". It depended on four more scripts
   written during triage. With 5657 fixed it has little value; the manual signature is in

@@ -64,5 +64,8 @@ services:
       - "jepsen-shared:/var/jepsen/shared"
       # This repository. Relative to docker/, so each git worktree mounts itself.
       - "..:/jepsen/scylla"
+      # Maven cache on the host: it outlives `down -v`, so a fresh cluster does
+      # not download the dependencies again (a failed download ends a test).
+      - "./.m2:/root/.m2"
     stop_signal: SIGRTMIN+3
 %%DBS%%

@@ -6,6 +6,7 @@
 #
 # Saves into RUN_DIR, because the evidence dies with the cluster:
 #   nX.journal    the node's whole scylla-server journal, restart included
+#   nX.err        its lines of priority error and above (the journal file has no levels)
 #   nX-raft.tgz   commitlog and system.raft_groups of each node that stayed down
 # Exit 1 if a node is down or the cluster split.
 set -u
@@ -30,7 +31,10 @@ for c in $NODES; do
 done
 [ -z "$down" ] && echo "  restart check: all nodes serve CQL"
 if [ -d "$run" ]; then
-  for c in $NODES; do docker exec "$c" journalctl -u scylla-server --no-pager > "$run/${c#jepsen-}.journal" 2>&1; done
+  for c in $NODES; do
+    docker exec "$c" journalctl -u scylla-server --no-pager > "$run/${c#jepsen-}.journal" 2>&1
+    docker exec "$c" journalctl -u scylla-server --no-pager -q -p err > "$run/${c#jepsen-}.err" 2>&1
+  done
   for n in $down; do docker exec "jepsen-$n" sh -c 'cd /var/lib/scylla && tar czf - commitlog data/system/raft_groups-*' > "$run/$n-raft.tgz" 2>/dev/null; done
   echo "  journals saved in $run"
 else

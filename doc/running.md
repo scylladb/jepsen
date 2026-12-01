@@ -59,6 +59,7 @@ mkdir -p store && JOBS='partition||300' WORKLOADS=sc-register bash docker/bin/ru
 ```
 
 - `JOBS`: one job per line, `nemesis|extra lein args|time-limit seconds`.
+- `store/run-batch.last` holds the `lein` output of the test in progress.
 - `WORKLOADS`: default is all four SC workloads.
 - `CONC`: `--concurrency`, default `5n`. Set it here, not in the extra args.
 - `CAP`: seconds a test may run past its time limit before it is killed, default 900.
@@ -148,8 +149,8 @@ path. `store/latest` points at the last run.
 | `nX.err` | the journal lines of priority error and above |
 | `nX-raft.tgz` | commitlog and `system.raft_groups` of a node that did not start |
 
-`lein run analyze` with the test's options checks the newest saved history again, for example
-after a checker fix.
+`lein run analyze`, with no options, checks the newest saved history again, for example after a
+checker fix.
 
 `store/` is in `.gitignore`. Never commit it. Evidence for a bug report is copied out of it: the
 journal lines, the history excerpt, the `nX-raft.tgz`.
@@ -194,7 +195,9 @@ Debian base image moved, and the cluster then runs that day's master. So:
   after the event you look for, say so; do not guess.
 - **`status=127` on a node** is not a crash. The membership fault hides the Scylla binary of a node
   it wiped, so that nothing restarts it.
-- **The first `lein run` in a new control container** downloads the dependencies, about a minute.
+- **The first `lein run` on a machine** downloads the dependencies into `docker/.m2`, about a
+  minute. If the download fails, `lein` ends at once with `Failed to read artifact descriptor`
+  and no test runs: run it again.
 
 ## What was changed in the Docker setup
 

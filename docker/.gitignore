@@ -1,3 +1,4 @@
 secret/
 /docker-compose.yml
 *.log
+.m2/
