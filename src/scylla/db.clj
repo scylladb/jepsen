@@ -65,11 +65,14 @@
   which we parse to something like {:status :up, :state :normal, :address ...}"
   [line]
   (when-let [[match status state address load tokens owns id rack]
-             (re-find #"^([UD\?])([NLJM\?])\s+(.+?)\s+(\?|.+? bytes|.+? \wB)\s+(\d+)\s+(.+?)\s+(.+?)\s+(.+?)$" line)]
+             ; Load is "598.11 KB" on old Scylla, "2.11 MiB" on current.
+             (re-find #"^([UDX\?])([NLJM\?])\s+(.+?)\s+(\?|.+? bytes|.+? \w+B)\s+(\d+)\s+(.+?)\s+(.+?)\s+(.+?)$" line)]
     (let [status (case status
                    "?" :unknown
                    "U" :up
-                   "D" :down)
+                   "D" :down
+                   ; Down, and on a removenode's ignored-nodes list.
+                   "X" :excluded)
           state (case state
                   "?" :unknown
                   "N" :normal
@@ -86,9 +89,10 @@
 
 (defn nodetool-status*
   "Returns the current nodetool status, as visible to the currently bound node,
-  as a sequence of parsed maps."
-  []
-  (let [raw    (c/su (c/exec :nodetool :status))
+  as a sequence of parsed maps. `prefix`, e.g. [:timeout 30], wraps the
+  command."
+  [& prefix]
+  (let [raw    (c/su (apply c/exec (concat prefix [:nodetool :status])))
         salient (->> raw
                     str/split-lines
                     (remove nodetool-status-ignorable-line?))
@@ -103,11 +107,11 @@
 (defn nodetool-status
   "Like nodetool-status*, but enriches node maps with a :node field
   corresponding to their Jepsen node."
-  [test]
+  [test & prefix]
   (let [addresses->nodes (->> (:nodes test)
                               (map (juxt dns-resolve identity))
                               (into {}))]
-    (->> (nodetool-status*)
+    (->> (apply nodetool-status* prefix)
          (map (fn [m]
                 (let [node (addresses->nodes (:address m))]
                   (assert node)
@@ -125,19 +129,18 @@
        (info "merged nodetool status:\n"))
   status)
 
-(defn decommission-node!
-  "Decommissions a single node."
-  [test node]
-  (c/on-nodes test [node]
-              (fn [_ _]
-                (c/su
-                  (info "Decommissioning" node)
-                  (info "Nodetool decommission returned"
-                        (c/exec :nodetool :decommission))))))
-
 (def remove-timeout
-  "Seconds to wait for `nodetool remove` to return"
-  5)
+  "Seconds to wait for `nodetool removenode`/`decommission` to return.
+  Upstream used 5 s and let the command run on while the nemesis wiped the
+  node: with Raft topology that leaves a dead host id the coordinator never
+  forgets, and every later join or decommission is 'canceled because some
+  required nodes are dead'. So we wait for the operation to finish. Successful
+  ones take under 80 s here; past that one is stuck (e.g. on a partition the
+  blocked nemesis can't heal) and the op resolves as not removed. Above the
+  coordinator's 5 min tablet snapshot-transfer timeout, so a drain stuck on
+  SCYLLADB-4753 from its start usually fails as such instead of colliding with
+  the next attempt ('Operation decommission is in progress')."
+  330)
 
 (defn remove-node!
   "Removes a single node, using `via` to execute the remove command. Node is
@@ -169,19 +172,38 @@
                               :timeout)))))
         node)])
 
+(def repair-log "/tmp/jepsen-repair.log")
+
+(def repair-lock "/tmp/jepsen-repair.lock")
+
 (defn repair-node!
-  "Issues a nodetool repair on a single node."
+  "Starts a repair on a single node and returns [:repair-started node], or
+  [:repair-skipped node] when the node's previous one still runs. Waiting
+  blocked the one nemesis worker for the whole timeout whenever a fault it
+  can't heal meanwhile stalled the repair; nothing reads the result.
+
+  Two commands, because each covers what the other skips: `nodetool repair`
+  the keyspaces on vnodes (the eventually consistent workloads' one), and
+  `nodetool cluster repair` the keyspaces on tablets. Output and errors go to
+  repair-log."
   [test node]
-  [:repaired node
-   (get (c/on-nodes test [node]
-                  (fn [_ _]
-                    (c/su
-                      (info "Repairing" node)
-                      (try+ (c/exec :timeout remove-timeout
-                                    :nodetool :repair)
-                            (catch [:exit 124] e
-                              :timeout)))))
-        node)])
+  (let [out (get (c/on-nodes
+                   test [node]
+                   (fn [_ _]
+                     (c/su
+                       (info "Repairing" node)
+                       ; flock: at most one per node, however long they stall.
+                       (c/exec :sh :-c
+                               ; A timeout each: a stalled first repair
+                               ; must not cost the second its turn.
+                               (str "if flock -n " repair-lock " true; then"
+                                    " nohup flock -n " repair-lock " sh -c"
+                                    " 'timeout 300 nodetool repair;"
+                                    " timeout 300 nodetool cluster repair'"
+                                    " < /dev/null >> " repair-log " 2>&1 & echo started;"
+                                    " else echo skipped; fi")))))
+                 node)]
+    [(if (= "started" out) :repair-started :repair-skipped) node]))
 
 (defn wait-for-recovery
   "Waits for the driver to report all nodes are up"
@@ -333,10 +355,38 @@
   (->> (:nodes test) first dns-resolve str))
 
 (defn join-seeds
-  "Returns a comma-separated string of seed nodes to join to.
-   Is used when adding a node to a non-empty cluster. Return only first node."
+  "Returns a comma-separated string of seed nodes to join to: every node but
+  this one. Is used when adding a node to a non-empty cluster; a wiped node
+  that is its own seed bootstraps a new cluster instead of rejoining."
   [test node]
-  (->> (:nodes test) first dns-resolve str))
+  (->> (:nodes test) (remove #{node}) (map dns-resolve) (str/join ",")))
+
+(def join-refused
+  "Log lines of a node Scylla only lets rejoin with no data."
+  #"This node was decommissioned|banned from the cluster|rejected request to join|already been removed")
+
+(def journal-mark "/tmp/scylla-jepsen.cursor")
+
+(defn mark-journal!
+  "Remembers the end of scylla-server's journal for journal-since-mark. A
+  cursor, not --since: the clock nemesis moves wall time."
+  []
+  (c/su (c/exec :rm :-f journal-mark)
+        (c/exec :journalctl :-u :scylla-server :-n 1 :-q
+                (str "--cursor-file=" journal-mark))))
+
+(defn journal-since-mark
+  "scylla-server's journal after mark-journal!."
+  []
+  (c/su (c/exec :journalctl :-u :scylla-server :--no-pager :-q
+                (str "--cursor-file=" journal-mark))))
+
+(defn rejoin-seeds!
+  "Points node's scylla.yaml at join-seeds, before a wiped node starts."
+  [test node]
+  (c/su (c/exec :grep :-qe "- seeds:" "/etc/scylla/scylla.yaml") ; else sed silently does nothing
+        (c/exec :sed :-i (str "s/- seeds: .*/- seeds: \"" (join-seeds test node) "\"/")
+                "/etc/scylla/scylla.yaml")))
 
 (defn extra-scylla-args
   "Extra scylla args which are substituted into the SCYLLA_ARGS config."
@@ -435,18 +485,21 @@
 
 (defn wait-for-previous
   "If it is not the first node on the list of nodes,
-  it waits until the previous node from the list is bootstrapped."
-  [test node]
-  (let [nodes (:nodes test)
-        fst (first nodes)]
-    (when (not= node fst)
-        (loop [[previous & tail] nodes]
-            (if (= node (first tail))
-                (do
-                  (info "Waiting for" previous)
-                  (sc/close! (sc/await-open test previous))
-                  (info previous "is available"))
-                (recur tail))))))
+  it waits until the previous node from the list is bootstrapped. await-open
+  is the function that blocks until a node serves CQL; scylla.sc.db passes
+  its own, which also retries when alia wraps the driver's exception."
+  ([test node] (wait-for-previous test node sc/await-open))
+  ([test node await-open]
+   (let [nodes (:nodes test)
+         fst (first nodes)]
+     (when (not= node fst)
+       (loop [[previous & tail] nodes]
+         (if (= node (first tail))
+           (do
+             (info "Waiting for" previous)
+             (sc/close! (await-open test previous))
+             (info previous "is available"))
+           (recur tail)))))))
 
 (defn db
   "Sets up and tears down ScyllaDB"

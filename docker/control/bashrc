@@ -1,0 +1,4 @@
+eval $(ssh-agent) &> /dev/null
+ssh-add /root/.ssh/id_rsa &> /dev/null
+
+cd /jepsen/scylla

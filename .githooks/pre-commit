@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Runs the unit tests when a commit touches the Clojure code.
+# Enable once per clone: git config core.hooksPath .githooks
+git diff --cached --name-only | grep -q -E '^(src|test)/|^project\.clj$' || exit 0
+exec bash "$(git rev-parse --show-toplevel)/docker/bin/unit-tests"

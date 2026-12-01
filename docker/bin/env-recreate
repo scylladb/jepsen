@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Fresh local cluster: removes the old one with all its data, starts N nodes
+# (default 5) and one control node, starts Scylla and waits for CQL.
+# Prints "env: cql up on X of N nodes"; exit 1 unless X = N.
+# Never changes the Scylla version: that is docker/bin/update-scylla, which
+# this script runs only when there is no Scylla image yet.
+# Compose output goes to docker/env-recreate.log.
+set -u
+N=${1:-5}
+cd "$(dirname "$0")/.." || exit 1
+docker image inspect jepsen-scylla:current >/dev/null 2>&1 || bash bin/update-scylla || exit 1
+{
+  bash bin/up --init-only -n "$N" &&
+    docker compose -p jepsen -f docker-compose.yml down -v --remove-orphans &&
+    bash bin/up -d -n "$N"
+} > env-recreate.log 2>&1 || { echo "env: compose failed, see docker/env-recreate.log"; exit 1; }
+# Scylla refuses to start below this. A sysctl of the Docker VM, lost when it restarts.
+docker exec jepsen-n1 sysctl -w fs.aio-max-nr=1048576 >/dev/null || { echo "env: no jepsen-n1, see docker/env-recreate.log"; exit 1; }
+NODES=$(seq -f "n%g" 1 "$N")
+# One at a time: the first boot of a cluster must not be concurrent.
+for n in $NODES; do docker exec "jepsen-$n" systemctl start scylla-server; done
+for _ in $(seq 1 60); do
+  ok=0
+  for n in $NODES; do
+    docker exec "jepsen-$n" sh -c "cqlsh $n -e 'select cluster_name from system.local' >/dev/null 2>&1" && ok=$((ok + 1))
+  done
+  [ "$ok" -eq "$N" ] && break
+  sleep 5
+done
+echo "env: cql up on $ok of $N nodes, image of $(docker image inspect -f '{{.Created}}' jepsen-scylla:current | cut -c1-10), $(docker exec jepsen-n1 scylla --version 2>/dev/null)"
+[ "$ok" -eq "$N" ]

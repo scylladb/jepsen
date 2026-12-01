@@ -249,6 +249,19 @@
                  :definite? true
                  :rows      rows})))
 
+(defn keyspace-opts
+  "WITH options for the keyspace of the workloads on eventually consistent
+  tables: SimpleStrategy, RF 3, vnodes. On a cluster we did not install
+  (--no-install-scylla) tablets are switched off explicitly: SimpleStrategy
+  does not support them, and Scylla refuses the keyspace where tablets are
+  the default. A version we install ourselves (--version, 4.2 by default) is
+  not told: old releases do not know the option. So installing a release
+  that has tablets on by default does not work with these workloads."
+  [test]
+  (cond-> {:replication {:class :SimpleStrategy
+                         :replication_factor 3}}
+    (not (:install-scylla test)) (assoc :tablets {:enabled false})))
+
 (defmacro remap-errors-helper
   "Basic error remapping. See remap-errors."
   [& body]
@@ -295,8 +308,11 @@
          ; which *would* be helpful if we didn't already have to catch the
          ; Cassandra driver exceptions on our own. We extract the cause of the
          ; ex-info in this case, and try remapping it.
+         ; The cause is nil for driver exceptions that have none; the driver
+         ; exception itself is then in :exception (see scylla.sc.client).
          (catch [:type :qbits.alia/execute] e#
-           (remap-errors-helper (throw (:cause ~'&throw-context))))))
+           (remap-errors-helper (throw (or (:cause ~'&throw-context)
+                                           (:exception e#)))))))
 
 (defmacro slow-no-host-available
   "Introduces artificial latency for NoHostAvailableExceptions, which
