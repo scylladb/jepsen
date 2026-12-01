@@ -936,7 +936,9 @@
                   (assoc r 2 "timed out, but gone from status")
 
                   ; An earlier timed-out decommission finished after all.
-                  (and (= :nodetool-failed (first r))
+                  ; r is a keyword for some nodetool errors (:conn-refused).
+                  (and (sequential? r)
+                       (= :nodetool-failed (first r))
                        (re-find #"Node in DECOMMISSIONED state" (str (second r))))
                   [:decommissioned value "already decommissioned"]
 
