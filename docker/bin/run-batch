@@ -12,6 +12,7 @@
 #
 # Prints one "== " line per test with the Scylla version, then the verdict and
 # what the restart check found. Run it in the background with the output in a file.
+: "${JOBS:?set JOBS, see the header of this script}"
 BIN=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$BIN/../.." && pwd)
 # A sleeping Mac freezes the cluster and steps every node's clock (doc/running.md).

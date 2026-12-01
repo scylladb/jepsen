@@ -10,10 +10,10 @@ N=${1:-5}
 cd "$(dirname "$0")/.." || exit 1
 docker image inspect jepsen-scylla:current >/dev/null 2>&1 || bash bin/update-scylla || exit 1
 {
-  bash bin/up --init-only -n "$N"
-  docker compose -p jepsen -f docker-compose.yml down -v --remove-orphans
-  bash bin/up -d -n "$N"
-} > env-recreate.log 2>&1
+  bash bin/up --init-only -n "$N" &&
+    docker compose -p jepsen -f docker-compose.yml down -v --remove-orphans &&
+    bash bin/up -d -n "$N"
+} > env-recreate.log 2>&1 || { echo "env: compose failed, see docker/env-recreate.log"; exit 1; }
 # Scylla refuses to start below this. A sysctl of the Docker VM, lost when it restarts.
 docker exec jepsen-n1 sysctl -w fs.aio-max-nr=1048576 >/dev/null || { echo "env: no jepsen-n1, see docker/env-recreate.log"; exit 1; }
 NODES=$(seq -f "n%g" 1 "$N")

@@ -1,5 +1,7 @@
 x-node:
   &default-node
+  # Privileged, with the host's cgroups: the node runs systemd, and the faults
+  # change iptables rules, the clock and sysctls inside it.
   privileged: true
   build: ./node
   env_file: ./secret/node.env
@@ -15,10 +17,6 @@ x-node:
     - "jepsen-shared:/var/jepsen/shared"
   networks:
     - jepsen
-  cap_add:
-    - ALL
-  ports:
-    - ${JEPSEN_PORT:-22}
   stop_signal: SIGRTMIN+3
   healthcheck:
     test: [ 'CMD-SHELL', 'systemctl status sshd | grep "Active: active (running)"' ]
@@ -56,8 +54,8 @@ services:
     build: ./control
     env_file: ./secret/control.env
     ports:
-      - "22"
-      - "8080"
+      # `lein run serve`, the results browser. Local only.
+      - "127.0.0.1::8080"
     networks:
       - jepsen
     volumes:

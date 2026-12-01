@@ -122,6 +122,10 @@ exists docker ||
     { ERROR "Please install docker (https://docs.docker.com/engine/installation/)";
       exit 1; }
 
+docker image inspect jepsen-scylla:current > /dev/null 2>&1 ||
+    { ERROR "No Scylla image yet: run docker/bin/update-scylla (docker/bin/env-recreate does it for you)";
+      exit 1; }
+
 INFO "Running \`docker compose build\`"
 # shellcheck disable=SC2086
 docker compose --compatibility -p jepsen -f docker-compose.yml ${COMPOSE} build

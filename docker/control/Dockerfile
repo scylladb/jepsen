@@ -17,7 +17,8 @@ ENV LEIN_ROOT true
 #
 RUN apt-get -qy update && apt-get -qy install curl dos2unix git gnuplot graphviz iputils-ping libjna-java openjdk-17-jdk-headless pssh vim wget
 
-RUN wget https://raw.githubusercontent.com/technomancy/leiningen/stable/bin/lein && \
+RUN wget https://raw.githubusercontent.com/technomancy/leiningen/2.12.0/bin/lein && \
+    echo "f8e1266c0c78c08bd4af6e111889ecc316c9dd56d1e8645bbee6c1703d351bc3  lein" | sha256sum -c - && \
     mv lein /usr/bin && \
     chmod +x /usr/bin/lein && \
     lein self-install

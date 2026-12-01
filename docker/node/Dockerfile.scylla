@@ -34,7 +34,7 @@ ENV DEBBASE_SSH enabled
 # Install Jepsen deps
 RUN apt-get -qy update && \
     apt-get -qy install \
-        build-essential bzip2 ca-certificates curl dirmngr dnsutils faketime iproute2 iptables iputils-ping libzip4 logrotate lsb-release man man-db netcat-openbsd net-tools ntpdate psmisc python3 rsyslog sudo tar tcpdump unzip vim wget
+        build-essential bzip2 ca-certificates curl dirmngr dnsutils gnupg faketime iproute2 iptables iputils-ping libzip4 logrotate lsb-release man man-db netcat-openbsd net-tools ntpdate psmisc python3 rsyslog sudo tar tcpdump unzip vim wget
 
 EXPOSE 22
 CMD ["/usr/local/bin/boot-debian-base"]
@@ -43,13 +43,12 @@ CMD ["/usr/local/bin/boot-debian-base"]
 # SCYLLA_LIST is the apt list file to install from, set in settings.env.
 ARG SCYLLA_LIST
 RUN test -n "$SCYLLA_LIST" && mkdir -p /etc/apt/keyrings && \
-    for k in a43e06657bac99e3 c503c686b007f39e; do curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$k&options=mr" | gpg --no-default-keyring --keyring gnupg-ring:/etc/apt/keyrings/scylladb.gpg --import; done && chmod 644 /etc/apt/keyrings/scylladb.gpg && \
+    for k in 455621E382DFB3E56B0CFBDBA43E06657BAC99E3 6C6ECC84F42AF147BD2A65AEC503C686B007F39E; do curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$k&options=mr" | gpg --no-default-keyring --keyring gnupg-ring:/etc/apt/keyrings/scylladb.gpg --import || exit 1; done && chmod 644 /etc/apt/keyrings/scylladb.gpg && \
     curl -fsSL "$SCYLLA_LIST" -o /etc/apt/sources.list.d/scylla.list && \
     apt-get -qy update && apt-get -qy install scylla && \
     scylla_dev_mode_setup --developer-mode 1 && \
-    printf 'MEM_CONF="--memory 2G"\n' > /etc/scylla.d/memory.conf && \
     systemctl disable scylla-server && \
     rm -rf /var/lib/apt/lists/*
 
-# --- jepsen.db/tcpdump hard-codes /usr/sbin/tcpdump. Same symlink as SCT jepsen_test.py:58.
+# --- jepsen.db/tcpdump hard-codes /usr/sbin/tcpdump.
 RUN ln -sf /usr/bin/tcpdump /usr/sbin/tcpdump

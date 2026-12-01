@@ -10,6 +10,8 @@ import os
 import re
 import sys
 
+if len(sys.argv) < 4:
+    sys.exit(__doc__)
 since, nodes, tl = sys.argv[1:4]
 rnd = sys.argv[4] if len(sys.argv) > 4 else ""
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "store")
