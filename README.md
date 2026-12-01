@@ -2,10 +2,47 @@
 
 This repository implements Jepsen tests for Scylla.
 
-You'll need a Jepsen environment, including a control node with a JVM and
-[Leiningen](https://leiningen.org/), and a collection of Debian 10 nodes to
-install the database on. There are instructions for setting up a Jepsen
-environent [here](https://github.com/jepsen-io/jepsen#setting-up-a-jepsen-environment).
+The maintained part is the Strong Consistency (SC) work: four workloads for tables with
+`consistency = 'global'`, the faults, and a local 5-node Docker cluster to run them on. AI agents
+develop and run it; their instructions are in [CLAUDE.md](CLAUDE.md) and [doc/](doc/).
+
+## Running locally
+
+Needs Docker with about 16 GB of memory. Nothing else: the control node and the Scylla nodes are
+containers built from `docker/`.
+
+```
+bash docker/bin/env-recreate
+docker exec jepsen-control bash -lc 'cd /jepsen/scylla && lein run test --workload sc-register --nemesis partition --time-limit 300 --concurrency 5n --no-install-scylla --node n1 --node n2 --node n3 --node n4 --node n5 --username root --ssh-private-key /root/.ssh/id_rsa'
+bash docker/bin/restart-check
+```
+
+The first command starts a fresh cluster, the second runs one test, the third restarts every node
+and saves the node logs. Results are in `store/latest`. The full guide, with the faults, the load
+used in long runs and the traps, is [doc/running.md](doc/running.md). How to read a result is
+[doc/triage.md](doc/triage.md).
+
+## Strong Consistency workloads
+
+`lein run test-all-sc --no-install-scylla ...` runs the `scylla.sc.*` workloads
+(`sc-register`, `sc-wr-register`, `sc-list-append`, `sc-batch-isolation`) against a
+cluster somebody else provisioned, on a keyspace created with `consistency = 'global'`
+(`--no-sc` makes it eventually consistent: the canary, which must fail). Every write is sent
+once and a timed-out write stays `:info`; see `scylla.sc.client`.
+
+There is no bank workload. A bank transfer is a read-modify-write that is atomic only with
+compare-and-set or a counter, and Strong Consistency tables reject both (LWT `IF` and counter
+columns), while `SET v = v - ?` exists for counters only. On a correct SC cluster two
+concurrent transfers lose an update and the invariant breaks, so the test could not tell a bug
+from the model.
+
+## Old workloads (not maintained)
+
+`cas-register`, `counter`, `list-append`, `wr-register`, `mv` and the batch and collection
+workloads use LWT, counters and collections. SC tables reject those, and these workloads have not
+been run since the move to Jepsen 0.3.10 ([doc/debt.md](doc/debt.md)). They install Scylla
+themselves and need a Jepsen environment with Debian nodes, as described
+[here](https://github.com/jepsen-io/jepsen#setting-up-a-jepsen-environment).
 
 Once your environment is ready, you should be able to run something like:
 
@@ -35,8 +72,6 @@ This runs a single test using the `list-append` workload, which uses SERIAL read
 Analysis invalid! (ﾉಥ益ಥ）ﾉ ┻━┻
 ```
 
-## Running Tests
-
 Use `lein run test -w ...` to run a single test. Use `lein run test-all ...` to
 run a broad collection of workloads with a variety of nemeses. You can filter
 `test-all` to just a specific workload or nemesis by using `-w` or `--nemesis`.
@@ -47,33 +82,3 @@ browsing the `store` directory.
 
 Most tests are tunable with command line options. See `lein run test --help`
 for a full list of options.
-
-## Strong Consistency workloads
-
-`lein run test-all-sc --no-install-scylla ...` runs the `scylla.sc.*` workloads
-(`sc-register`, `sc-wr-register`, `sc-list-append`, `sc-batch-isolation`) against a
-cluster somebody else provisioned, on a keyspace created with `consistency = 'global'`
-(`--no-sc` makes it eventually consistent: the canary, which must fail). Every write is sent
-once and a timed-out write stays `:info`; see `scylla.sc.client`.
-
-There is no bank workload. A bank transfer is a read-modify-write that is atomic only with
-compare-and-set or a counter, and Strong Consistency tables reject both (LWT `IF` and counter
-columns), while `SET v = v - ?` exists for counters only. On a correct SC cluster two
-concurrent transfers lose an update and the invariant breaks, so the test could not tell a bug
-from the model.
-
-## Running Tests in Docker
-
-A Docker container preconfigured to run Jepsen tests is available at `tjake/jepsen` on [Docker Hub](https://hub.docker.com/r/tjake/jepsen). Since it runs Docker inside Docker, it must be run with the privileged flag. A command like `docker run -it --privileged -v /home/jkni/git:/jkni-git tjake/jepsen` will start the container and attach to it as an interactive shell. Since you'll likely be running a newer version of Jepsen/C* tests than those available in the image, you'll want to share the directory containing your local Jepsen/C* clone with the container as in the example above.
-
-## Troubleshooting
-
-If you have trouble getting Scylla to start, check the node logs, and look at
-`service scylla-server status` on a DB node.
-
-You may need to up aio-max-nr, either on individual DB nodes, or, for
-containers, on the container host.
-
-```
-echo 16777216 >/proc/sys/fs/aio-max-nr
-```
