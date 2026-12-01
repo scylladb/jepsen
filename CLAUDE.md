@@ -63,8 +63,7 @@ A bug hunt is this loop run in rounds: [doc/hunt.md](doc/hunt.md).
   client timestamps. Details in doc/harness.md.
 - Give every failed or odd run to a separate triage agent. Spot-check its claims against the
   journal before you record them.
-- Report short, in plain words. Report only what the reader can open and act on. Everything in
-  this repository is in English.
+- Report short, in plain words. Report only what the reader can open and act on.
 
 ## Agents
 
