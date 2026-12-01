@@ -62,5 +62,7 @@ services:
       - jepsen
     volumes:
       - "jepsen-shared:/var/jepsen/shared"
+      # This repository. Relative to docker/, so each git worktree mounts itself.
+      - "..:/jepsen/scylla"
     stop_signal: SIGRTMIN+3
 %%DBS%%

@@ -22,9 +22,6 @@ RUN wget https://raw.githubusercontent.com/technomancy/leiningen/stable/bin/lein
     chmod +x /usr/bin/lein && \
     lein self-install
 
-# without --dev flag up.sh copies jepsen to these subfolders
-# with --dev flag they are empty until mounted
-
 ADD ./bashrc /root/.bashrc
 ADD ./init.sh /init.sh
 RUN dos2unix /init.sh /root/.bashrc \

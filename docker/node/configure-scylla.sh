@@ -14,6 +14,12 @@ grep -q '^cluster_name:' "$YAML" || \
     printf "\ncluster_name: 'jepsen'\n" >> "$YAML"
 grep -q '^experimental_features:' "$YAML" || \
     printf '\nexperimental_features:\n    - strongly-consistent-tables\n' >> "$YAML"
+# SCYLLADB-4853: after a SIGKILL a node can refuse to start with "segments [...]
+# could not be read in full". Jepsen kills every node at the end of a run, so
+# without this no second run starts. It may drop committed entries: triage any
+# anomaly after a kill and restart against 4853 first (doc/triage.md).
+grep -q '^strongly_consistent_tables_start_on_damaged_commitlog:' "$YAML" || \
+    printf '\nstrongly_consistent_tables_start_on_damaged_commitlog: true\n' >> "$YAML"
 # Several nodes share one host: 2 shards, 2 GiB, overprovisioned (what Jepsen's
 # own /etc/default/scylla-server template used to set).
 printf 'CPUSET="--smp 2"\n' > /etc/scylla.d/cpuset.conf

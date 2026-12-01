@@ -24,7 +24,7 @@ cat <<EOF
 Welcome to Jepsen on Docker
 ===========================
 
-Please run \`bin/console\` in another terminal to proceed.
+Run \`docker/bin/console\` for a shell here. The repository is at /jepsen/scylla.
 EOF
 
 # hack for keep this container running
