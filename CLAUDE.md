@@ -1,7 +1,13 @@
 # Jepsen tests for ScyllaDB Strong Consistency tables
 
-AI agents develop and run this repository. The goal is to find ScyllaDB bugs in Strong
-Consistency (SC, raft-replicated) tables.
+AI agents develop and run this repository. The goal is to find ScyllaDB bugs.
+
+It holds two sets of tests, and both are kept:
+
+- **SC**: Strong Consistency (raft-replicated) tables. The current focus; most of these docs are
+  about it.
+- **EC**: eventually consistent tables with LWT, counters, collections and batches. The original
+  tests. They do not run on the local cluster today: [doc/debt.md](doc/debt.md).
 
 Every test runs on this machine, on the Docker cluster in `docker/`. SCT (scylla-cluster-tests,
 the cloud test framework) is out of scope: do not restore or extend the SCT Jepsen jobs or the SCT
@@ -44,6 +50,8 @@ A bug hunt is this loop run in rounds: [doc/hunt.md](doc/hunt.md).
 - Keep scripts in the repository, not in a temp directory. The hunt's runner scripts were lost to a
   nightly `/tmp` cleanup once.
 - Run anything longer than about 2 minutes in the background.
+- Save the machine's resources. Five nodes, no more. Use the shortest run that answers the
+  question. Tear the cluster down when the task ends.
 - Stop and reassess after two failures in a row of the same step.
 - A write is sent once. A timed-out write is "outcome unknown" (`:info`), never a failure. No
   client timestamps. Details in doc/harness.md.
@@ -65,8 +73,8 @@ A bug hunt is this loop run in rounds: [doc/hunt.md](doc/hunt.md).
 | Path | What |
 | --- | --- |
 | `src/scylla/sc/` | SC workloads, client and DB: `sc-register`, `sc-wr-register`, `sc-list-append`, `sc-batch-isolation` |
-| `src/scylla/nemesis.clj`, `src/scylla/core.clj` | faults and the CLI, shared with the old workloads |
-| `src/scylla/*.clj` (the rest) | old LWT workloads. Not maintained: [doc/debt.md](doc/debt.md) |
+| `src/scylla/nemesis.clj`, `src/scylla/core.clj` | faults and the CLI, shared by SC and EC |
+| `src/scylla/*.clj` (the rest) | the EC workloads and their client |
 | `docker/` | the local cluster and the run scripts |
-| `doc/hunts/` | hunt logs |
+| `doc/hunts/` | the log of the hunt in progress. Finished hunts are one table in doc/hunt.md |
 | `store/` | run data, never committed |

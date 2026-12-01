@@ -96,7 +96,7 @@ date: compare it with the date of the fix.
 | SCYLLADB-4756, SCYLLADB-4671 | b78f9ab86c | 2026-11-19 |
 | SCYLLADB-4854: Scylla now refuses repair of SC tables | 9a293ab202 | 2026-11-27 |
 | the two stop stalls without an issue | 912fbb672f, 09bc661bd0 | 2026-11-09 |
-| SCYLLADB-6066 | commit not looked up | |
+| SCYLLADB-6066 | d560c20266 | 2026-11-16 |
 
 Build `0.20261130.188d4d5ebdb9` has all of them.
 

@@ -2,9 +2,10 @@
 
 This repository implements Jepsen tests for Scylla.
 
-The maintained part is the Strong Consistency (SC) work: four workloads for tables with
-`consistency = 'global'`, the faults, and a local 5-node Docker cluster to run them on. AI agents
-develop and run it; their instructions are in [CLAUDE.md](CLAUDE.md) and [doc/](doc/).
+There are two sets: the Strong Consistency (SC) workloads for tables with
+`consistency = 'global'`, and the older workloads for eventually consistent tables. Both run
+against a local 5-node Docker cluster. AI agents develop and run the repository; their
+instructions are in [CLAUDE.md](CLAUDE.md) and [doc/](doc/).
 
 ## Running locally
 
@@ -36,13 +37,12 @@ columns), while `SET v = v - ?` exists for counters only. On a correct SC cluste
 concurrent transfers lose an update and the invariant breaks, so the test could not tell a bug
 from the model.
 
-## Old workloads (not maintained)
+## Eventually consistent workloads
 
 `cas-register`, `counter`, `list-append`, `wr-register`, `mv` and the batch and collection
-workloads use LWT, counters and collections. SC tables reject those, and these workloads have not
-been run since the move to Jepsen 0.3.10 ([doc/debt.md](doc/debt.md)). They install Scylla
-themselves and need a Jepsen environment with Debian nodes, as described
-[here](https://github.com/jepsen-io/jepsen#setting-up-a-jepsen-environment).
+workloads test eventually consistent tables with LWT, counters and collections, which SC tables
+reject. They are kept, but they do not run on the local cluster today: they create their keyspace
+with `SimpleStrategy`, which Scylla refuses when tablets are on ([doc/debt.md](doc/debt.md)).
 
 Once your environment is ready, you should be able to run something like:
 

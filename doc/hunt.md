@@ -14,7 +14,8 @@ mkdir -p store && JOBS='restart,pause,partition|--leave-db-running --max-writes-
 
 Before a round:
 
-- Read the last rounds in the log. Do not rerun a mix that only hits a known blocker again.
+- Read [what has been covered](#what-has-been-covered) and the last rounds in the log. Do not
+  repeat a mix on the same Scylla build, and do not rerun a mix that only hits a known blocker.
 - Check the Jira status of the blockers the mix can hit, and the Scylla version under test
   (`docker exec jepsen-n1 scylla --version`, also in each `== ` line of the batch log).
 - Write the round's header into the log: the mix, the load, the time limit, why this mix.
@@ -51,6 +52,16 @@ plateau, not a clean result: say which bugs block what.
 One file per hunt: `doc/hunts/<YYYY-MM-DD>-<topic>.md`. Commit it as the hunt goes; it is the
 memory of the hunt and the next session reads it first.
 
+The log must stay small:
+
+- One table row per run. A clean run gets no more than that row.
+- A run that is not clean gets one bullet of at most three lines: what, the verdict in bold, the
+  next step. The full triage note stays in the run directory under `store/`.
+- `doc/hunts/` holds only the hunt in progress. When a hunt stops, fold it into the table in
+  [what has been covered](#what-has-been-covered) and delete its file in the same commit. Git
+  keeps the old text.
+- That table has one row per fault mix. A rerun of a mix on a newer build replaces its row.
+
 ```markdown
 # Hunt: <topic>
 
@@ -63,10 +74,8 @@ Mix and why. Load: `--leave-db-running --max-writes-per-key 64 --rate 200`, 3600
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | r51 | sc-register | restart,pause,partition | 5 | 3600 | true | 457843 (432300/22230/3313) | 0/3139 | `sc-register lwt restart,pause,partition/20261202T130413.180Z` |  |
 
-- sc-register: valid. 34 restarts, every node came back. 0 crashes, 0 failed starts. Restart check
-  clean.
-- sc-wr-register: valid. n4 stop took 658 s. Triage: **new Scylla bug candidate**, a graceful stop
-  of a partitioned node waits for TCP to time out. Next: reproduce without Jepsen.
+- sc-wr-register: valid, but the n4 stop took 658 s. **New Scylla bug candidate**: a graceful
+  stop of a partitioned node waits for TCP to time out. Next: reproduce without Jepsen.
 
 ### Round 51 summary
 - 4 runs, 4 valid. New: the slow stop on n4. Known: SCYLLADB-4753 in every decommission.
@@ -86,28 +95,32 @@ write `TIMEOUT` in place of `CRASH`.
 Issue drafts and Jira comment drafts do not go into the log or the repository. Give them to the
 user ([reproducer.md](reproducer.md#publishing)).
 
-## What the hunts of November 2026 covered
+## What has been covered
 
-50 rounds, 306 runs, about 22 million operations, on Scylla builds `2027.1.0~dev-0.20261102` and
-`0.20261104`. Do not repeat these without a reason, such as a new build.
+Read this before a round, to avoid doing the same work twice. One row per fault mix, with the
+newest build it ran on. "Nov" means the hunt of November 2026: 50 rounds, 306 runs, about 22
+million operations, on builds `2027.1.0~dev-0.20261102` and `0.20261104`. A mix is worth a rerun
+when the build has a fix for what blocked it.
 
-| Mix | Result |
-| --- | --- |
-| `pause`, `partition`, `kill`, alone and together, up to 3600 s at rate 500 | clean, about 6 million operations, no node lost. This was the plateau |
-| anything with `clock` | every run ends with nodes that cannot start: SCYLLADB-6011 |
-| topology changes with `kill`, or followed by any restart | SCYLLADB-5657 |
-| topology changes under load, with pauses or at a high rate | SCYLLADB-4753; also 3841, 5079, 6087, 6088, 6089, 6066 from membership with kills and clock |
-| `restart` alone (r44) | nothing new; slow stops behind 4753 |
-| `restart` in the mix (r45) | found SCYLLADB-6334 |
-| `rf` alone (r46) | 5657 in all four workloads, 4753 in one: new triggers, no new bug |
-| `rf` in the mix (r47) | found SCYLLADB-6327 |
-| `schema` alone (r48), in the mix (r49) | nothing new |
-| every fault together without `kill` and `clock` (r50) | first reproduction of SCYLLADB-5027; nothing new, the hunt stopped |
+| Mix | Build | Result |
+| --- | --- | --- |
+| `pause`, `partition`, `kill`, alone and together, up to 3600 s at rate 500 | Nov | clean, about 6 million operations, no node lost. This was the plateau |
+| anything with `clock` | Nov | every run ends with nodes that cannot start: SCYLLADB-6011 |
+| topology changes with `kill`, or followed by any restart | Nov | SCYLLADB-5657 |
+| topology changes under load, with pauses or at a high rate | Nov | SCYLLADB-4753; also 3841, 5079, 6087, 6088, 6089, 6066 from membership with kills and clock |
+| `restart` alone (r44) | Nov | nothing new; slow stops behind 4753 |
+| `restart` in the mix (r45) | Nov | found SCYLLADB-6334 |
+| `rf` alone (r46) | Nov | 5657 in all four workloads, 4753 in one: new triggers, no new bug |
+| `rf` in the mix (r47) | Nov | found SCYLLADB-6327 |
+| `schema` alone (r48), in the mix (r49) | Nov | nothing new |
+| every fault together without `kill` and `clock` (r50) | Nov | first reproduction of SCYLLADB-5027; nothing new, the hunt stopped |
+| `partition`, `sc-register` only, 300 s; no faults, 30 s | 0.20261130 | clean. The first run on this build after the racks change |
+| EC workloads, no faults, 30 s | 0.20261130 | 7 of 7 crash in setup: harness, see [debt.md](debt.md) |
 
 Never ran to the end: `kill` together with topology changes and `clock`. That is where a
 consistency bug is most likely. It needed fixes for 6011, 5657 and 4753; on 2026-12-01 only 5657
 is fixed.
 
-The raw log of those rounds is not in this repository. It is attached to the Confluence page
-"Jepsen for Strong Consistency tables: report and proposal" (page 527303367,
+The raw log of the November rounds is not in this repository. It is attached to the Confluence
+page "Jepsen for Strong Consistency tables: report and proposal" (page 527303367,
 `jepsen-sc-notes.tar.gz`).

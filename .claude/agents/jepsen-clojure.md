@@ -18,7 +18,7 @@ Rules that override anything else you are told:
 - A write is sent exactly once: `never-retry` hard-wired, statements non-idempotent, no
   speculative execution, no loop that re-sends. A timed-out write is `:info`, never `:fail`.
 - No client timestamps. No LWT, counters or multi-partition batches in SC workloads.
-- The old workloads stay untouched and must still compile.
+- The EC workloads (the namespaces outside `scylla.sc`) are kept: do not break them.
 - A workload, client or checker change is done only with `:valid? true` on SC and
   `:valid? false` on the canary (`sc-batch-isolation` has no failing canary).
 - Commit on the local branch only, in small commits. Do not push, and do not open pull requests.

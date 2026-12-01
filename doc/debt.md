@@ -1,15 +1,18 @@
 # Known debt
 
 A list for future agents. None of it is in progress. Do not start an item without the user's word.
+Nothing here is a reason to delete tests: both the SC and the EC tests are kept.
 
 ## Code
 
-- **Old workloads are dead weight.** `cas_register`, `counter`, `list_append`, `wr_register`, `mv`,
-  `batch`, `batch_return`, `write_isolation`, `collections/`, with the old `client.clj` and
-  `checker.clj`: about 1,900 lines. They use LWT, counters and collections, cannot run on SC
-  tables, and have not been run since the move to Jepsen 0.3.10; they only compile. `test-all`,
-  `resources/scylla.yaml` and the install path in `db.clj` belong to them. Open decision: delete
-  them, or keep them as an LWT regression set.
+- **The EC workloads do not run on the local cluster.** `cas-register`, `counter`, `cmap`,
+  `cset`, `write-isolation`, `list-append`, `wr-register`, and `mv`, `batch-set`, `batch-return`
+  outside `test-all`. They are to be kept and made to run. Measured on 2026-12-01 with
+  `lein run test-all --nemesis none --time-limit 30 --no-install-scylla`: 7 of 7 crash in setup.
+  They create their keyspace with `SimpleStrategy`, and Scylla refuses that because tablets are on
+  by default: `SimpleStrategy doesn't support tablet replication`. By hand, the same statement
+  with `AND tablets = {'enabled': false}` is accepted. Nine files create the keyspace this way.
+  What fails after that is unknown: they were last run before the move to Jepsen 0.3.10.
 - **`--install-scylla` is still the default.** Every SC run must pass `--no-install-scylla`.
   Without it Jepsen reinstalls Scylla and overwrites `scylla.yaml`, which removes the SC feature
   flag.

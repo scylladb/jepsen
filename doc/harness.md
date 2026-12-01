@@ -6,11 +6,12 @@ Rules for every change to the Clojure code: workloads, client, checkers, faults.
 
 - SC workloads, the SC client and the SC database layer live in `src/scylla/sc/`. New workloads go
   there.
-- Faults are in `src/scylla/nemesis.clj`, the CLI in `src/scylla/core.clj`. Both are shared with
-  the old workloads.
-- Leave the old workloads alone (`cas_register`, `counter`, `list_append`, `wr_register`, `mv`,
-  `batch*`, `collections/`, `write_isolation`). They use LWT, counters or collections, which SC
-  tables reject. They must still compile.
+- Faults are in `src/scylla/nemesis.clj`, the CLI in `src/scylla/core.clj`. Both are shared by the
+  SC and the EC workloads.
+- The EC workloads (`cas_register`, `counter`, `list_append`, `wr_register`, `mv`, `batch*`,
+  `collections/`, `write_isolation`) and their client `client.clj` are kept. They use LWT,
+  counters or collections, which SC tables reject, so they run on eventually consistent keyspaces
+  only. Do not break them, and do not mix their code into `sc/`.
 
 ## The client rules
 
