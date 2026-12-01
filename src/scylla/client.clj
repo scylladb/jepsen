@@ -249,6 +249,15 @@
                  :definite? true
                  :rows      rows})))
 
+(def keyspace-opts
+  "WITH options for the keyspace of the workloads on eventually consistent
+  tables: SimpleStrategy, RF 3, vnodes. Tablets are off because SimpleStrategy
+  does not support them, and Scylla refuses the keyspace where tablets are
+  the default."
+  {:replication {:class :SimpleStrategy
+                 :replication_factor 3}
+   :tablets     {:enabled false}})
+
 (defmacro remap-errors-helper
   "Basic error remapping. See remap-errors."
   [& body]

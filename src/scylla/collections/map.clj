@@ -29,8 +29,7 @@
           (c/retry-each
             (alia/execute s (create-keyspace :jepsen_keyspace
                                              (if-exists false)
-                                             (with {:replication {:class :SimpleStrategy
-                                                                  :replication_factor 3}})))
+                                             (with c/keyspace-opts)))
             (alia/execute s (use-keyspace :jepsen_keyspace))
             (alia/execute s (create-table :maps
                                           (if-exists false)

@@ -30,8 +30,7 @@
         (when (compare-and-set! tbl-created? false true)
           (alia/execute session (create-keyspace :jepsen_keyspace
                                                  (if-exists false)
-                                                 (with {:replication {:class :SimpleStrategy
-                                                                      :replication_factor 3}})))
+                                                 (with c/keyspace-opts)))
           (alia/execute session (use-keyspace :jepsen_keyspace))
           (alia/execute session (create-table :lwt
                                               (if-exists false)
