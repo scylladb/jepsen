@@ -12,9 +12,10 @@ Nothing here is a reason to delete tests: both the SC and the EC tests are kept.
   expects. They have never run with faults on this cluster, and their client, `client.clj`, was
   not reviewed against the client rules of [harness.md](harness.md). Their keyspace uses
   `SimpleStrategy` on vnodes; a variant on tablets was not tried.
-- **`--install-scylla` is still the default.** Every SC run must pass `--no-install-scylla`.
-  Without it Jepsen reinstalls Scylla and overwrites `scylla.yaml`, which removes the SC feature
-  flag.
+- **`--install-scylla` is still the default** for `test` and `test-all`, with `--version 4.2`.
+  A single SC run must pass `--no-install-scylla`, or Jepsen reinstalls Scylla and overwrites
+  `scylla.yaml`, which removes the SC feature flag. `test-all-sc` sets it itself. The install
+  path has not been run since the move to Jepsen 0.3.10.
 - **Run names contain `lwt`** (`sc-register lwt partition`) because `--lwt` defaults to true. SC
   has no LWT. The store paths and `hunt-rows` depend on the name.
 - **Java driver 3.x.** `com.scylladb/scylla-driver-core 3.7.1-scylla-2` through alia 4.3.3. The
@@ -42,8 +43,6 @@ An independent review of the whole harness read the code; nothing below was repr
 Confirm each with a run or a unit test before fixing it. Each has a Jira issue under the epic of
 `settings.env`.
 
-- SCYLLADB-6822. `nemesis.clj`, decommission result: `(first r)` on a keyword result such as `:conn-refused`
-  throws, so the operation is recorded as a crash and not with its result.
 - SCYLLADB-6823. `sc/db.clj` `setup!`: a refused join anywhere in the last 500 journal lines makes it wipe the
   node, also when the start failed for another reason. It should match only the `Startup failed`
   line written after its own start.
@@ -63,8 +62,7 @@ Confirm each with a run or a unit test before fixing it. Each has a Jira issue u
   becomes `:fail`.
 - SCYLLADB-6830. `sc/wr_register.clj` `some-ok`: any successful operation counts. A run where every write was
   rejected and every read returned nothing ends valid.
-- SCYLLADB-6831. `nemesis.clj` `heal-all!` heals, resumes and starts nodes without a record in the history;
-  `db.clj` reports a repair as started also when the lock skipped it.
+- SCYLLADB-6831. `nemesis.clj` `heal-all!` heals, resumes and starts nodes without a record in the history.
 - SCYLLADB-6832. `sc/client.clj` `await-open` does not close the cluster object when its probe query throws.
 - SCYLLADB-6833. Docstrings that contradict the code: `--no-install-scylla` in `core.clj` ("never touched"; a
   decommissioned node is wiped), the header of `sc/client.clj` ("`:fail` only for reads"),
@@ -91,8 +89,10 @@ Confirm each with a run or a unit test before fixing it. Each has a Jira issue u
   node of a rack. Expect refused decommissions that the fault records as failures.
 - **The `rf` fault stops being useful after its first stuck change**: SCYLLADB-4753 then refuses
   every later `ALTER KEYSPACE` for the rest of the run.
-- **`repair` may be a no-op on new builds.** Since late November 2026 Scylla refuses repair of SC
-  tables (merge 9a293ab202). Not checked what the `repair` fault does now.
+- **`repair` does nothing for the SC keyspace on new builds.** Since late November 2026 Scylla
+  does not repair SC tables (merge 9a293ab202): in a run on 2026-12-01 the repair log had no line
+  for `jepsen_sc`. The fault still repairs the EC workloads' keyspace. It only starts the repair:
+  nothing checks how it ended, the output is in `nX/tmp/jepsen-repair.log`.
 
 ## Environment
 

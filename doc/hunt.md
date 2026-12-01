@@ -118,6 +118,7 @@ when the build has a fix for what blocked it.
 | `partition`, `sc-register` only, 300 s; no faults, 30 s | 0.20261130 | clean. The first run on this build after the racks change |
 | the ten EC workloads, no faults, 30 s each | 0.20261130 | nine valid; `mv` invalid, as its code expects |
 | `rf` alone, `sc-register`, 120 s | 0.20261130 | clean: 12 changes between 3 and 2 racks, all `:ok` |
+| `decommission,repair`, `sc-register`, 120 s; `repair`, `counter`, 60 s | 0.20261130 | clean: two decommissions with wipe and re-add |
 
 Never ran to the end: `kill` together with topology changes and `clock`. That is where a
 consistency bug is most likely. It needed fixes for 6011, 5657 and 4753; on 2026-12-01 only 5657

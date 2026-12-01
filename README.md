@@ -25,7 +25,7 @@ used in long runs and the traps, is [doc/running.md](doc/running.md). How to rea
 
 ## Strong Consistency workloads
 
-`lein run test-all-sc --no-install-scylla ...` runs the `scylla.sc.*` workloads
+`lein run test-all-sc ...` runs the `scylla.sc.*` workloads
 (`sc-register`, `sc-wr-register`, `sc-list-append`, `sc-batch-isolation`) against a
 cluster that is already installed, on a keyspace created with `consistency = 'global'`
 (`--no-sc` makes it eventually consistent: the canary, which must fail). Every write is sent
