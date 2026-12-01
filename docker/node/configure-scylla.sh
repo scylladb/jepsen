@@ -10,6 +10,13 @@ sed -i \
     -e "s/^rpc_address:.*/rpc_address: $(hostname)/" \
     -e 's/- seeds:.*/- seeds: "n1"/' \
     "$YAML"
+# Racks: since 2026-11-18 (SCYLLADB-6372) an SC keyspace needs one rack per
+# replica. Three racks for RF 3: n1,n4 / n2,n5 / n3. A rack with two nodes
+# keeps tablet moves and decommissions possible; n3 is the last node of its rack
+# and cannot be decommissioned.
+N=$(hostname | tr -dc '0-9')
+sed -i 's/^endpoint_snitch:.*/endpoint_snitch: GossipingPropertyFileSnitch/' "$YAML"
+printf 'dc=datacenter1\nrack=rack%s\n' "$(( (N - 1) % 3 + 1 ))" > /etc/scylla/cassandra-rackdc.properties
 grep -q '^cluster_name:' "$YAML" || \
     printf "\ncluster_name: 'jepsen'\n" >> "$YAML"
 grep -q '^experimental_features:' "$YAML" || \
