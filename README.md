@@ -49,11 +49,15 @@ partition and uses no `IF`, counter or index:
 `sc-set` and `sc-multi-key-acid` put 2 clients per node on a key, and `sc-register`,
 `sc-wr-register` and `sc-list-append` 5 clients: the concurrency must be a multiple of
 both. `--concurrency 10n` fits every SC workload: pass it to `test-all-sc`.
+Run the five ported workloads with `--rate 1000`: at the default rate of 10 they test little
+([doc/running.md](doc/running.md), Load). Its Faults section says which `--kill-targets` each
+of them can judge.
 
 Also from Jepsen: the `packet` fault (`jepsen.nemesis.combined`, tc netem delay, loss,
 corruption, duplication, reordering, rate) and `checker/log-file-pattern`, which fails a
 `--no-install-scylla` run when this test's Scylla journal shows an abort, an assertion, a
-segfault, `committed entries are missing` or `Startup failed`.
+segfault, `committed entries are missing` or `Startup failed` (but not a refused rejoin of a
+node that left: that is the harness).
 
 Not ported, and why:
 

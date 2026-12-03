@@ -157,6 +157,7 @@ Expected lines, not bugs:
 | Elle `:empty-transaction-graph` | the key or partition had no successful operation. Such a key is called vacuous | nothing: the harness marks it `:vacuous? true` and it does not fail the run |
 | top-level `:valid? :unknown` with no ok operation | the cluster was down for the whole test | harness or environment, not a pass |
 | `:log` `:unknown` with `:missing [nodes]` | the journal of those nodes was not exported or not downloaded, so they were not checked for crashes | `jepsen.log` has no `downloading /var/log/scylla-jepsen.log` line for them. If the restart check ran, `nX.journal` holds their whole journal: read the span of this test |
+| a key `:unknown` with `:final-read? false`, from `sc-set` or `sc-multi-key-acid` | no read of the key succeeded in the minute after the faults healed, so its last acknowledged writes were never looked for | find out why the healed cluster did not serve the read: the journals, and the errors of the `:final?` reads in the history |
 | Knossos `:unknown` with `:cause :out-of-memory`, from `sc-register` | checker limit: too many unknown-outcome operations on a key. Typical when whole-cluster restarts fail tens of thousands of operations. No flag helps: `sc-register` ignores `--max-writes-per-key` | nothing. The run proved nothing about linearizability; the node logs still count |
 | `sc-batch-isolation` canary is valid | by design, see [running.md](running.md#the-canary) | nothing |
 

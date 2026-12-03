@@ -3,8 +3,8 @@
 # followed by the restart check. This is how every bug-hunt round was run.
 #
 #   JOBS       one job per line: "nemesis|extra lein args|time-limit seconds"
-#   WORKLOADS  default: the four sc-* workloads
-#   CONC       --concurrency, default 5n
+#   WORKLOADS  default: sc-register sc-wr-register sc-list-append sc-batch-isolation
+#   CONC       --concurrency, default 5n; the workloads ported from other suites need 10n
 #   CAP        seconds a test may run past its time limit before it is killed, default 900
 #
 # Example, one 5-minute test:

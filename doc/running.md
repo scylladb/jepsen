@@ -65,7 +65,8 @@ mkdir -p store && JOBS='partition||300' WORKLOADS=sc-register bash docker/bin/ru
 
 - `JOBS`: one job per line, `nemesis|extra lein args|time-limit seconds`.
 - `store/run-batch.last` holds the `lein` output of the test in progress.
-- `WORKLOADS`: default is all four SC workloads.
+- `WORKLOADS`: default is `sc-register`, `sc-wr-register`, `sc-list-append` and
+  `sc-batch-isolation`. Name the ported workloads here, with `CONC=10n`.
 - `CONC`: `--concurrency`, default `5n`. Set it here, not in the extra args.
 - `CAP`: seconds a test may run past its time limit before it is killed, default 900.
   Decommissions that time out stretch a run: a 3600 s test took 78 minutes once. Use
@@ -82,8 +83,24 @@ restart-check result. A killed test shows as `TIMEOUT`.
 | `sc-wr-register` | Elle rw-register | transactions of reads, or of writes in one single-partition batch, are strict-serializable |
 | `sc-list-append` | Elle list-append | no append is lost, and the order of a list never changes |
 | `sc-batch-isolation` | its own | a batch is applied as a whole |
+| `sc-set` | `set-full`, linearizable | an added element is in every read that starts after the add was acknowledged; a final read after the faults heal finds lost adds |
+| `sc-causal-reverse` | its own | a read never shows a write without a write that completed before it began |
+| `sc-sequential` | its own | a writer writes 5 keys in order and a reader reads them in reverse; a later key without an earlier one fails. The only workload whose operations span partitions, so tablets and Raft groups |
+| `sc-long-fork` | its own | no two reads see two inserts in opposite orders |
+| `sc-multi-key-acid` | Knossos | batches of several rows of one partition, and `IN` reads of them, are linearizable |
 
-All four in a row: `lein run test-all-sc --nemesis partition ...` in place of
+The last five are ported from other Jepsen suites; README.md names the donors and what was not
+ported, and why. `sc-set` and `sc-multi-key-acid` put 2 clients per node on a key, the others 5
+clients, and `--concurrency` must be a multiple of both: use `10n` for these two and for
+`test-all-sc`. With `5n` they crash at the start. `sc-sequential` needs 2 clients or more, a
+writer and a reader, and refuses to start with 1.
+
+`sc-set` and `sc-multi-key-acid` read every key again after the faults heal, each key until a
+read succeeds, for a minute at most. A key with no such read has `:final-read? false` and is
+`:unknown` (in `sc-set` only if an add was invoked on it); a run with an `:unknown` key is no
+pass.
+
+All nine in a row: `lein run test-all-sc --nemesis partition --concurrency 10n ...` in place of
 `lein run test --workload ...`. Always pass `--nemesis`. Without it `test-all-sc` runs six fault
 sets, clock and membership among them.
 
@@ -106,10 +123,27 @@ the first seven with `lein run test-all --nemesis ...`. `cas-register` needs `--
 | `decommission`, `remove`, `repair` | topology changes; `membership` means all three. `repair` starts `nodetool repair` and `nodetool cluster repair` in the background and does not wait | 4753; 5657 on builds without its fix |
 | `rf` | `ALTER KEYSPACE`: adds or removes one rack of the SC keyspace, between 2 and 4 racks, so between 2 and 3 here. Does nothing with `--no-sc` or with a workload that is not `sc-*` | 4753; 5657 on builds without its fix |
 | `schema` | adds and drops a column, alters the table, cycles a decoy table. Only with an `sc-*` workload | 5027, together with `partition` and `restart` |
+| `packet` | `tc netem` on the nodes' network: delay, loss, corruption, duplication, reordering or a rate limit, one at a time | |
 | `none` | no faults | |
 
 - `--partition-targets one,minority-third` or `majorities-ring`. The default is `majority`.
 - `--nemesis-interval SECONDS`: pause between faults, default 10.
+- `--kill-targets majority,all`: the node sets `kill` picks from, of `one`, `minority-third`,
+  `minority`, `majority` and `all`. Default: any of them.
+- A kill shows that acknowledged writes survive only if such writes come before it and
+  successful reads of the same keys come after it. On a 3-node cluster on one host a start of
+  two or three nodes takes 1.5 to 3 minutes, and a start of one node under `--rate 1000` 4 to
+  5, so the next kill comes the moment the start returns. After a kill of all nodes nothing
+  is served before the next kill; after a kill of a majority, for a minute at most. So choose
+  the targets by what the workload reads:
+  - `sc-set`, `sc-multi-key-acid`: `--kill-targets majority,all`. Their final reads come after
+    the last kill.
+  - `sc-causal-reverse`: `--kill-targets majority`. A key ends after 500 operations, failed
+    ones too, so only some keys outlive an outage and are read after it: 3 of 10 and 6 of 20 in
+    one run.
+  - `sc-sequential`, `sc-long-fork`: `--kill-targets one`, which leaves a quorum serving. They
+    read only the newest keys, and after an outage those are the keys of failed writes. So
+    they check the writes in flight when a node dies, not that an acknowledged write survives.
 - A node that does not come back from a `restart` (`:start-failed`, `:not-up`) is left down on
   purpose, as it failed, for the triage. With `restart` alone nothing starts it again before the
   end of the test; the restart check does.
@@ -129,6 +163,15 @@ about 3,000 operations.
 | long runs with `pause`, `partition`, `kill` | `--key-count 10 --max-writes-per-key 64 --rate 500 --concurrency 20n`, 1800 to 3600 s |
 | runs with topology, `restart`, `rf`, `schema` | `--leave-db-running --max-writes-per-key 64 --rate 200`, 3600 s |
 | high contention | `--concurrency 20n --key-count 3 --max-writes-per-key 128 --rate 50` |
+
+The five ported workloads are run with `--rate 1000`: a client waits for its operation, so the
+cluster sets the pace. On a 3-node cluster on one host, with `--concurrency 10n` and no faults,
+that is 25 (`sc-sequential`) to 92 (`sc-long-fork`) successful operations per second and at most
+7 timed-out operations in a minute. At the default rate they test little: in `sc-set` one node
+then coordinates 91% of the requests, and 41 of 569 successful reads overlap an add to their
+set. At `--rate 1000` the three nodes take 36, 33 and 30%, and 967 of 976 reads overlap an add.
+`sc-set` also keeps its donor's four paces, one per key in turn: an operation every 0.1, 1, 10
+or 100 ms on average, so for some of its keys `--rate` is not what limits the pace.
 
 `--key-count` and `--max-writes-per-key` shape only the two Elle workloads, `sc-wr-register` and
 `sc-list-append`. `sc-register` ignores them: it always runs 5 clients per key and 100 to 200
@@ -157,7 +200,7 @@ path. `store/latest` points at the last run.
 | `results.edn` | the verdict: top-level `:valid?` is `true`, `false` or `:unknown` |
 | `history.txt`, `history.edn` | every client operation and every fault |
 | `jepsen.log` | the harness log; read it when there is no `results.edn` |
-| `nX/var/log/scylla-jepsen.log` | the node's journal at the end of the test |
+| `nX/scylla-jepsen.log` | the node's journal from the end of setup to the end of the test. The `:log` checker in `results.edn` fails the run when it shows an abort, an assertion, a segfault, `committed entries are missing` or `Startup failed`, except a refused rejoin of a node that left |
 | `nX.journal` | the node's journal after the restart check. It has no log levels |
 | `nX.err` | the journal lines of priority error and above |
 | `nX-raft.tgz` | commitlog and `system.raft_groups` of a node that did not start |

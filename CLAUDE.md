@@ -77,7 +77,7 @@ A bug hunt is this loop run in rounds: [doc/hunt.md](doc/hunt.md).
 
 | Path | What |
 | --- | --- |
-| `src/scylla/sc/` | SC workloads, client and DB: `sc-register`, `sc-wr-register`, `sc-list-append`, `sc-batch-isolation` |
+| `src/scylla/sc/` | SC workloads, client and DB: `sc-register`, `sc-wr-register`, `sc-list-append`, `sc-batch-isolation`, and `sc-set`, `sc-causal-reverse`, `sc-sequential`, `sc-long-fork`, `sc-multi-key-acid`, ported from other Jepsen suites |
 | `src/scylla/nemesis.clj`, `src/scylla/core.clj` | faults and the CLI, shared by SC and EC |
 | `src/scylla/*.clj` (the rest) | the EC workloads and their client |
 | `docker/` | the local cluster and the run scripts |
