@@ -3,11 +3,13 @@
   :url "http://github.com/scylladb/jepsen"
   :license {:name "Eclipse Public License"
             :url "http://www.eclipse.org/legal/epl-v10.html"}
-  :dependencies [[org.clojure/clojure "1.10.0"]
+  :dependencies [[org.clojure/clojure "1.12.3"]
                  [org.clojure/java.jmx "0.3.1"]
+                 ; Jepsen 0.3.x logs through logback 1.5, which needs slf4j 2;
+                 ; metrics-core and the Scylla driver would otherwise pull 1.7.
+                 [org.slf4j/slf4j-api "2.0.17"]
                  [com.github.mwiede/jsch "0.2.18"]
-                 [jepsen "0.2.4" :exclusions [org.slf4j/slf4j-api
-                                              com.jcraft/jsch
+                 [jepsen "0.3.10" :exclusions [com.jcraft/jsch
                                               com.jcraft/jsch.agentproxy.core]]
                  [cc.qbits/alia "4.3.3" :exclusions [com.datastax.cassandra/cassandra-driver-core
                                                      com.datastax.cassandra:dse-driver]]
@@ -15,6 +17,7 @@
                  [com.codahale.metrics/metrics-core "3.0.2"]
                  [com.scylladb/scylla-driver-core "3.7.1-scylla-2"]]
   :main scylla.core
+  :profiles {:test {:resource-paths ["test-resources"]}}
   :jvm-opts ["-Djava.awt.headless=true"
              "-Xmx6g"
              "-server"]

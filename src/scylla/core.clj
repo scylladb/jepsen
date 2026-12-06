@@ -30,6 +30,11 @@
                     [write-isolation :as write-isolation]]
             [scylla.collections [map :as cmap]
                                 [set :as cset]]
+            [scylla.sc [batch-isolation :as sc-batch-isolation]
+                       [db :as sc-db]
+                       [list-append :as sc-list-append]
+                       [register :as sc-register]
+                       [wr-register :as sc-wr-register]]
             [qbits.commons.enum])
   (:import (com.datastax.driver.core ConsistencyLevel)))
 
@@ -49,6 +54,10 @@
                        :client    client/noop
                        :checker   (checker/unbridled-optimism)})
    :cset            cset/workload
+   :sc-batch-isolation sc-batch-isolation/workload
+   :sc-list-append  sc-list-append/workload
+   :sc-register     sc-register/workload
+   :sc-wr-register  sc-wr-register/workload
    :wr-register     wr-register/workload
    :write-isolation              write-isolation/workload
    :write-isolation-single-row   write-isolation/single-row-workload
@@ -65,9 +74,18 @@
    :list-append
    :wr-register])
 
+(def sc-workloads
+  "The Strong Consistency workloads test-all-sc runs. No bank: a transfer is
+  a read-modify-write that needs CAS or a counter to be atomic, and SC
+  rejects both (see README)."
+  [:sc-register
+   :sc-wr-register
+   :sc-list-append
+   :sc-batch-isolation])
+
 (def nemeses
   "Types of faults a nemesis can create."
-   #{:pause :kill :partition :clock :decommission :remove :repair})
+   #{:pause :kill :restart :partition :clock :decommission :remove :repair :rf :schema})
 
 (def standard-nemeses
   "Combinations of nemeses for tests"
@@ -152,23 +170,26 @@
   test map."
   [opts]
   (let [workload ((workloads (:workload opts)) opts)
-        db       (db/db (:version opts))
+        db       (if (:install-scylla opts)
+                   (db/db (:version opts))
+                   (sc-db/db))
         nemesis  (nemesis/package
                    {:db         db
                     :faults     (set (:nemesis opts))
-                    :partition  {:targets [:majority]}
+                    :partition  {:targets (:partition-targets opts)}
                     :interval  (:nemesis-interval opts)})
         generator (->> (:generator workload)
                        (gen/stagger (/ (:rate opts)))
                        (gen/nemesis (:generator nemesis))
                        (gen/time-limit (:time-limit opts)))
-        generator (if-let [fg (:final-generator workload)]
-                    (gen/phases generator
-                                (gen/nemesis (:final-generator nemesis))
-                                (gen/log "Waiting for cluster to recover")
-                                (gen/sleep 10)
-                                (gen/clients fg))
-                    generator)
+        ; The nemesis final generator heals and re-adds removed nodes, with or
+        ; without a workload final phase.
+        generator (gen/phases generator
+                              (gen/nemesis (:final-generator nemesis))
+                              (when-let [fg (:final-generator workload)]
+                                [(gen/log "Waiting for cluster to recover")
+                                 (gen/sleep 10)
+                                 (gen/clients fg)]))
         checker (checker/compose
                   {:perf        (checker/perf {:nemeses (:perf nemesis)})
                    :clock       (checker/clock-plot)
@@ -179,6 +200,8 @@
            opts
            (dissoc workload :generator :final-generator) ; These we handle
            {:checker      checker
+            ; scylla.sc.db creates the SC keyspace only for these.
+            :sc-keyspace? (boolean (some #{(:workload opts)} sc-workloads))
             :name         (str (name (:workload opts))
                                (when (:lwt opts) " lwt")
                                (when-let [wc (:write-consistency opts)]
@@ -188,7 +211,9 @@
                                (when-let [rc (:read-consistency opts)]
                                  (str " rc:"  (name rc)))
                                (when-let [n(:nemesis opts)]
-                                 (str " " (str/join "," (map name n)))))
+                                 (str " " (str/join "," (map name n))
+                                      (when (not= [:majority] (:partition-targets opts))
+                                        (str "@" (str/join "," (map name (:partition-targets opts))))))))
             :os           debian/os
             :db           db
             :nemesis      (:nemesis nemesis)
@@ -218,7 +243,7 @@
     :parse-fn parse-long
     :validate [pos? "must be positive"]]
 
-   [nil "--[no-]install-scylla" "Install ScyllaDB during tests"
+   [nil "--[no-]install-scylla" "Install and configure ScyllaDB during tests. With --no-install-scylla the cluster is taken as it is (scylla.sc.db): Scylla is not installed or configured, so --hinted-handoff, --phi-level, --logger-log-level and --trace-cql have no effect, the workloads' keyspaces are dropped before each run, and data files are deleted only on a node the membership nemesis left decommissioned."
     :default true]
 
    [nil "--local-deb FILE" "If given, installs the local .deb file on top of the existing Scylla installation."]
@@ -247,6 +272,12 @@
     :validate [(partial every? (into nemeses (keys special-nemeses)))
                (str "Faults must be one of " nemeses " or "
                     (cli/one-of special-nemeses))]]
+
+   [nil "--partition-targets TARGETS" "Comma-separated partition specs to pick from: one, minority-third, majority, majorities-ring."
+    :default  [:majority]
+    :parse-fn #(mapv keyword (str/split % #","))
+    :validate [(partial every? #{:one :minority-third :majority :majorities-ring})
+               "must be one, minority-third, majority or majorities-ring"]]
 
    [nil "--nemesis-interval SECONDS" "How long to wait between nemesis faults."
     :default  10
@@ -277,6 +308,9 @@
     "What *serial* consistency level should we set for reads? The C* Java driver docs say this is ignored, but it might actually be used in Scylla?"
     :parse-fn keyword
     :validate [consistency-levels (cli/one-of consistency-levels)]]
+
+   [nil "--[no-]sc" "Create the keyspace of the scylla.sc.* workloads as a Strong Consistency keyspace (consistency = 'global'). --no-sc gives the same keyspace eventually consistent, for canary runs."
+    :default true]
 
    [nil "--retry POLICY" "What kind of retry policy should we have the client use?"
     :default :default
@@ -312,17 +346,33 @@
   combining all workloads and nemeses."
   [opts]
   (let [nemeses     (if-let [n (:nemesis opts)]  [n] standard-nemeses)
-        workloads   (if-let [w (:workload opts)] [w] standard-workloads)
+        workloads   (let [w (:workload opts)]
+                      (cond (nil? w)        standard-workloads
+                            (sequential? w) w
+                            true            [w]))
         counts      (range (:test-count opts))]
     (->> (for [i counts, n nemeses, w workloads]
            (assoc opts :nemesis n :workload w))
          (map scylla-test))))
+
+(defn all-sc-tests
+  "all-tests over the SC workloads: `test-all-sc`. Always as with
+  --no-install-scylla: installing rewrites scylla.yaml, which drops the SC
+  feature flag, and scylla.db never creates the SC keyspace. A workload or
+  nemesis given on the CLI narrows the matrix as in test-all."
+  [opts]
+  (all-tests (-> opts
+                 (assoc :install-scylla false)
+                 (update :workload #(or % sc-workloads)))))
 
 (defn -main
   "Handles CLI args."
   [& args]
   (cli/run! (merge (cli/test-all-cmd {:tests-fn all-tests
                                       :opt-spec cli-opts})
+                   (set/rename-keys (cli/test-all-cmd {:tests-fn all-sc-tests
+                                                       :opt-spec cli-opts})
+                                    {"test-all" "test-all-sc"})
                    (cli/single-test-cmd {:test-fn  scylla-test
                                          :opt-spec cli-opts})
                    (cli/serve-cmd))

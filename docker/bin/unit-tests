@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Runs `lein test` in the control image. Needs no cluster, about a minute.
+# The image exists once docker/bin/env-recreate has run on this machine.
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+docker image inspect jepsen_control > /dev/null 2>&1 ||
+  { echo "unit-tests: no control image yet, run docker/bin/env-recreate once"; exit 1; }
+[ -d "$ROOT/docker/.m2/repository" ] ||
+  echo "unit-tests: first run in this checkout, lein downloads the dependencies before the tests; this can take many minutes"
+mkdir -p "$ROOT/docker/.m2"
+docker run --rm --entrypoint bash -v "$ROOT:/jepsen/scylla" -v "$ROOT/docker/.m2:/root/.m2" \
+  jepsen_control -lc 'cd /jepsen/scylla && lein test' 2>&1 | grep -v -E '^(WARNING|Retrieving|Downloading)'
+exit "${PIPESTATUS[0]}"

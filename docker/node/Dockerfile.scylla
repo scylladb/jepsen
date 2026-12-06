@@ -1,0 +1,54 @@
+# The base of the node image: Debian 12 with systemd and sshd, Jepsen's node
+# packages, and Scylla. Tagged jepsen-scylla:current by docker/bin/update-scylla,
+# the only command that builds it, so the Scylla version changes only then.
+# See https://salsa.debian.org/jgoerzen/docker-debian-base
+# See https://hub.docker.com/r/jgoerzen/debian-base-standard
+FROM jgoerzen/debian-base-minimal:bookworm as debian-addons
+FROM debian:bookworm-slim
+
+COPY --from=debian-addons /usr/local/preinit/ /usr/local/preinit/
+COPY --from=debian-addons /usr/local/bin/ /usr/local/bin/
+COPY --from=debian-addons /usr/local/debian-base-setup/ /usr/local/debian-base-setup/
+
+RUN run-parts --exit-on-error --verbose /usr/local/debian-base-setup
+
+ENV container=docker
+STOPSIGNAL SIGRTMIN+3
+
+# Basic system stuff
+RUN apt-get -qy update && \
+    apt-get -qy install \
+        apt-transport-https
+
+# Install packages
+RUN apt-get -qy update && \
+    apt-get -qy install \
+        dos2unix openssh-server pwgen
+
+# Configure SSHD
+RUN sed -i "s/#PermitRootLogin prohibit-password/PermitRootLogin yes/g" /etc/ssh/sshd_config
+
+# Enable SSH server
+ENV DEBBASE_SSH enabled
+
+# Install Jepsen deps
+RUN apt-get -qy update && \
+    apt-get -qy install \
+        build-essential bzip2 ca-certificates curl dirmngr dnsutils gnupg faketime iproute2 iptables iputils-ping libzip4 logrotate lsb-release man man-db netcat-openbsd net-tools ntpdate psmisc python3 rsyslog sudo tar tcpdump unzip vim wget
+
+EXPOSE 22
+CMD ["/usr/local/bin/boot-debian-base"]
+
+# --- Scylla, pre-installed so Jepsen runs with --no-install-scylla.
+# SCYLLA_LIST is the apt list file to install from, set in settings.env.
+ARG SCYLLA_LIST
+RUN test -n "$SCYLLA_LIST" && mkdir -p /etc/apt/keyrings && \
+    for k in 455621E382DFB3E56B0CFBDBA43E06657BAC99E3 6C6ECC84F42AF147BD2A65AEC503C686B007F39E; do curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$k&options=mr" | gpg --no-default-keyring --keyring gnupg-ring:/etc/apt/keyrings/scylladb.gpg --import || exit 1; done && chmod 644 /etc/apt/keyrings/scylladb.gpg && \
+    curl -fsSL "$SCYLLA_LIST" -o /etc/apt/sources.list.d/scylla.list && \
+    apt-get -qy update && apt-get -qy install scylla && \
+    scylla_dev_mode_setup --developer-mode 1 && \
+    systemctl disable scylla-server && \
+    rm -rf /var/lib/apt/lists/*
+
+# --- jepsen.db/tcpdump hard-codes /usr/sbin/tcpdump.
+RUN ln -sf /usr/bin/tcpdump /usr/sbin/tcpdump
