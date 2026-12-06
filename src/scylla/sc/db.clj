@@ -1,9 +1,10 @@
 (ns scylla.sc.db
   "A DB for clusters somebody else installed and configured, such as the
-  local Docker nodes. It deletes data only of a node the membership nemesis
-  left decommissioned, and then points that node's seeds at the other nodes
-  in scylla.yaml; otherwise it only starts, stops, kills and pauses Scylla,
-  and knows where the log is.
+  local Docker nodes. It drops the workloads' keyspaces before each run. It
+  deletes data files only of a node the membership nemesis left
+  decommissioned, and then points that node's seeds at the other nodes in
+  scylla.yaml; otherwise it only starts, stops, kills and pauses Scylla, and
+  knows where the log is.
 
   Selected by --no-install-scylla (scylla.core). scylla.db stays for runs
   that install and re-form the cluster themselves."

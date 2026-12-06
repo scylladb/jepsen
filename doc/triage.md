@@ -65,7 +65,8 @@ Facts about the client and the environment to weigh first:
   anomaly involves the value of such a write, the assumption was wrong for it: a harness bug.
   Change the mapping to `:info`.
 - A failed read is always `:fail` and is never evidence of anything.
-- The keyspace `jepsen_sc` is dropped and created for each run. Rows cannot leak between runs.
+- The keyspaces of the workloads, `jepsen_sc` and `jepsen_keyspace`, are dropped before each run.
+  Rows cannot leak between runs.
 - The saved journal covers the whole life of the container, not only this run's restart. Check the
   timestamp of a line before you use it.
 - A run that crossed a host sleep or followed a `clock` fault is a clock run: use the 6011 row.

@@ -243,7 +243,7 @@
     :parse-fn parse-long
     :validate [pos? "must be positive"]]
 
-   [nil "--[no-]install-scylla" "Install and configure ScyllaDB during tests. With --no-install-scylla the cluster is taken as it is (scylla.sc.db): Scylla is not installed or configured, so --hinted-handoff, --phi-level, --logger-log-level and --trace-cql have no effect, and data is deleted only on a node the membership nemesis left decommissioned."
+   [nil "--[no-]install-scylla" "Install and configure ScyllaDB during tests. With --no-install-scylla the cluster is taken as it is (scylla.sc.db): Scylla is not installed or configured, so --hinted-handoff, --phi-level, --logger-log-level and --trace-cql have no effect, the workloads' keyspaces are dropped before each run, and data files are deleted only on a node the membership nemesis left decommissioned."
     :default true]
 
    [nil "--local-deb FILE" "If given, installs the local .deb file on top of the existing Scylla installation."]

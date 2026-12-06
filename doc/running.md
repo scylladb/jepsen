@@ -209,8 +209,8 @@ middle of a piece of work.
   after the event you look for, say so; do not guess.
 - **`status=127` on a node** is not a crash. The membership fault hides the Scylla binary of a node
   it wiped, so that nothing restarts it.
-- **The first `lein run` on a machine** downloads the dependencies into `docker/.m2`, about a
-  minute. If the download fails, `lein` ends at once with `Failed to read artifact descriptor`
+- **The first `lein run` on a machine** downloads the dependencies into `docker/.m2`. That takes from a
+  minute to many minutes, and each checkout has its own `docker/.m2`. If the download fails, `lein` ends at once with `Failed to read artifact descriptor`
   and no test runs: run it again.
 
 ## What was changed in the Docker setup
