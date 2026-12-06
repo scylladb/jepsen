@@ -32,6 +32,10 @@
        (when (:sc test) " AND consistency = 'global'")
        " AND tablets = {'initial': 32}"))
 
+(def ec-keyspace
+  "The keyspace the workloads outside scylla.sc create for themselves."
+  "jepsen_keyspace")
+
 (defn create-keyspace!
   "Drops and creates the keyspace via `node`, so every run starts with no
   rows and with the consistency this run asked for (data outlives a test,
@@ -41,11 +45,18 @@
   It is created only for the scylla.sc.* workloads (:sc-keyspace?): the
   others never use it, and on a cluster without the SC feature flag creating
   it fails. It is dropped for every run, so a fault never acts on the
-  keyspace of an earlier test."
+  keyspace of an earlier test.
+
+  The other workloads' keyspace is dropped too. They create it and its
+  tables IF NOT EXISTS and nothing here wipes the data between tests, so a
+  second run on the same cluster would start on the rows of the first: a
+  counter at its old count, a list with elements this history never
+  appended."
   [test node]
   (let [conn (sc/open test node)]
     (try (sc/retry-each
-           (sc/execute (:session conn) (str "DROP KEYSPACE IF EXISTS " keyspace)))
+           (sc/execute (:session conn) (str "DROP KEYSPACE IF EXISTS " keyspace))
+           (sc/execute (:session conn) (str "DROP KEYSPACE IF EXISTS " ec-keyspace)))
          (when (:sc-keyspace? test)
            (info "creating keyspace:" (create-keyspace-cql test))
            (sc/retry-each
