@@ -184,12 +184,14 @@
                        (gen/time-limit (:time-limit opts)))
         ; The nemesis final generator heals and re-adds removed nodes, with or
         ; without a workload final phase.
-        generator (gen/phases generator
-                              (gen/nemesis (:final-generator nemesis))
-                              (when-let [fg (:final-generator workload)]
-                                [(gen/log "Waiting for cluster to recover")
-                                 (gen/sleep 10)
-                                 (gen/clients fg)]))
+        ; Each a phase of its own: in one phase the sleep would hold one
+        ; thread and the final reads begin at once.
+        generator (apply gen/phases generator
+                         (gen/nemesis (:final-generator nemesis))
+                         (when-let [fg (:final-generator workload)]
+                           [(gen/log "Waiting for cluster to recover")
+                            (gen/sleep 10)
+                            (gen/clients fg)]))
         checker (checker/compose
                   {:perf        (checker/perf {:nemeses (:perf nemesis)})
                    :clock       (checker/clock-plot)

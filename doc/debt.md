@@ -46,8 +46,6 @@ Confirm each with a run or a unit test before fixing it. Each has a Jira issue u
 - SCYLLADB-6823. `sc/db.clj` `setup!`: a refused join anywhere in the last 500 journal lines makes it wipe the
   node, also when the start failed for another reason. It should match only the `Startup failed`
   line written after its own start.
-- SCYLLADB-6824. `core.clj`, final phase: the log, the 10 s sleep and the final reads are one vector in one
-  phase, so the final reads of the workloads that have them do not wait for recovery.
 - SCYLLADB-6825. `sc/db.clj` `start!` blocks, and it runs on the only nemesis thread for the `kill` and
   `add-node` operations. A node that cannot finish its start under a partition blocks the thread
   that would heal the partition.
