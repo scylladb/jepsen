@@ -336,7 +336,7 @@
    [nil "--[no-]quantize-timestamps" "If set, quantizes timestamps to make collisions more likely."
     :default true]
 
-   ["-r" "--rate HZ" "Approximate number of requests per second per thread"
+   ["-r" "--rate HZ" "Approximate number of requests per second, over all client threads"
     :default 10
     :parse-fn read-string
     :validate [#(and (number? %) (pos? %)) "must be a positive number"]]

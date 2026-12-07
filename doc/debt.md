@@ -77,7 +77,6 @@ Confirm each with a run or a unit test before fixing it. Each has a Jira issue u
   has no knob for it: it ignores `--key-count` and `--max-writes-per-key`.
 - **No script to re-check a history with Elle 0.2.8.** The one used in November was lost with its
   temp directory.
-- **The help text of `--rate` is wrong.** It says "per thread"; the rate is the total.
 - **`sc-batch-isolation` has no failing canary.**
 - **The `rf` fault cannot reach RF 4 here**: it adds or removes one rack, and the cluster has
   three. It may remove a rack with live nodes and keep one whose only node is down. With
