@@ -209,6 +209,10 @@ path. `store/latest` points at the last run.
 `lein run analyze`, with no options, checks the newest saved history again, for example after a
 checker fix.
 
+`docker/bin/key-ops [RUN_DIR]` counts, for a workload with one generator per key, the keys that
+got an ok operation of each kind, and an ok final read. A valid run whose keys mostly lack a
+kind proved little.
+
 `store/` is in `.gitignore`. Never commit it. Evidence for a bug report is copied out of it: the
 journal lines, the history excerpt, the `nX-raft.tgz`.
 
