@@ -68,6 +68,7 @@ mkdir -p store && JOBS='partition||300' WORKLOADS=sc-register bash docker/bin/ru
 - `WORKLOADS`: default is `sc-register`, `sc-wr-register`, `sc-list-append` and
   `sc-batch-isolation`. Name the ported workloads here, with `CONC=10n`.
 - `CONC`: `--concurrency`, default `5n`. Set it here, not in the extra args.
+- `NODES`: nodes in the cluster, default 5. Use 3 on a machine with less memory than 16 GB.
 - `CAP`: seconds a test may run past its time limit before it is killed, default 900.
   Decommissions that time out stretch a run: a 3600 s test took 78 minutes once. Use
   `CAP=1800` for hour-long mixes with topology changes.
