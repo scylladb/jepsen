@@ -128,7 +128,8 @@ the first seven with `lein run test-all --nemesis ...`. `cas-register` needs `--
 | `none` | no faults | |
 
 - `--partition-targets one,minority-third` or `majorities-ring`. The default is `majority`.
-- `--nemesis-interval SECONDS`: pause between faults, default 10.
+- `--nemesis-interval SECONDS`: pause between faults, default 10. The first fault comes 5 s
+  after the clients begin, so a run of 5 s or less has none.
 - `--kill-targets majority,all`: the node sets `kill` picks from, of `one`, `minority-third`,
   `minority`, `majority` and `all`. Default: any of them.
 - A kill shows that acknowledged writes survive only if such writes come before it and
@@ -138,7 +139,7 @@ the first seven with `lein run test-all --nemesis ...`. `cas-register` needs `--
   is served before the next kill; after a kill of a majority, for a minute at most. So choose
   the targets by what the workload reads:
   - `sc-set`, `sc-multi-key-acid`: `--kill-targets majority,all`. Their final reads come after
-    the last kill.
+    the last kill, and the first kill comes after 5 s of acknowledged writes.
   - `sc-causal-reverse`: `--kill-targets majority`. A key ends after 500 operations, failed
     ones too, so only some keys outlive an outage and are read after it: 3 of 10 and 6 of 20 in
     one run.

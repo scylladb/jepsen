@@ -203,7 +203,10 @@
                     :interval  (:nemesis-interval opts)})
         generator (->> (:generator workload)
                        (gen/stagger (/ (:rate opts)))
-                       (gen/nemesis (:generator nemesis))
+                       ; As jepsen.yugabyte.core: a fault at the first
+                       ; operation finds no acknowledged write to lose.
+                       (gen/nemesis (when-let [g (:generator nemesis)]
+                                      (gen/phases (gen/sleep 5) g)))
                        (gen/time-limit (:time-limit opts)))
         ; The nemesis final generator heals and re-adds removed nodes, with or
         ; without a workload final phase.

@@ -36,16 +36,32 @@
     ; A crash on one node fails the run whatever the other one shows.
     (is (false? (check {"n1" "Aborting on shard 0.\n"})))))
 
+(defn simulate
+  "The ops of a test's generator with 6 clients: a sleep takes its time, a
+  log line none, any other op 1 ms."
+  [opts]
+  (gt/simulate (gt/n+nemesis-context 6)
+               (:generator (core/scylla-test opts))
+               (fn [_ op]
+                 (case (:type op)
+                   :sleep (update op :time + (long (* 1e9 (:value op))))
+                   :log   op
+                   (-> op (assoc :type :ok) (update :time + 1000000))))))
+
 (deftest final-reads-wait-test
   ; The wait and the final reads were one phase: the sleep held one thread and
   ; the reads began at once, on a cluster that had just been healed.
-  (let [ops   (gt/simulate (gt/n+nemesis-context 6)
-                           (:generator (core/scylla-test opts))
-                           (fn [_ op]
-                             (case (:type op)
-                               :sleep (update op :time + (long (* 1e9 (:value op))))
-                               :log   op
-                               (-> op (assoc :type :ok) (update :time + 1000000)))))
-        final (drop-while (comp not #{:log} :type) ops)]
+  (let [final (drop-while (comp not #{:log} :type) (simulate opts))]
     (is (<= (+ (:time (first final)) 10e9)
             (:time (first (filter (comp #{:invoke} :type) final)))))))
+
+(deftest first-fault-wait-test
+  ; The faults began with the first client operation: a kill of every node
+  ; could come before any write was acknowledged.
+  (let [ops   (simulate (assoc opts :nemesis [:partition], :time-limit 20))
+        fault (first (filter #(and (= :nemesis (:process %)) (= :info (:type %))) ops))]
+    (is (< (:time (first (filter (comp #{:invoke} :type) ops))) 5e9))
+    (is (<= 5e9 (:time fault)))
+    ; With no fault there is nothing to wait for.
+    (is (not-any? (comp #{:sleep} :type)
+                  (take-while (comp not #{:log} :type) (simulate opts))))))
