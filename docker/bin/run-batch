@@ -20,6 +20,9 @@ ROOT=$(cd "$BIN/../.." && pwd)
 command -v caffeinate >/dev/null && caffeinate -i -w $$ &
 mkdir -p "$ROOT/store"
 OUT="$ROOT/store/run-batch.last"   # lein's output of the test in progress
+# A test whose output cannot be written does not run, and the verdict printed for it
+# would be the previous test's.
+: > "$OUT" || { echo "run-batch: cannot write $OUT, see who owns store/: $(ls -ld "$ROOT/store")"; exit 1; }
 N=${NODES:-5}
 COMMON="--concurrency ${CONC:-5n} --no-install-scylla $(printf -- '--node n%s ' $(seq 1 "$N"))--username root --ssh-private-key /root/.ssh/id_rsa"
 while IFS='|' read -r nem extra tl; do
