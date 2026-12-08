@@ -65,3 +65,14 @@
     ; With no fault there is nothing to wait for.
     (is (not-any? (comp #{:sleep} :type)
                   (take-while (comp not #{:log} :type) (simulate opts))))))
+
+(deftest sc-tiers-test
+  ; test-all-sc runs the hunt's workloads and sc-set. The other ported ones
+  ; add coverage more than power to find a bug, and run only when named;
+  ; they still get the SC keyspace.
+  (let [all (core/all-sc-tests (assoc opts :workload nil, :test-count 1, :concurrency 30))]
+    (is (= [:sc-register :sc-wr-register :sc-list-append :sc-batch-isolation :sc-set]
+           (map :workload all)))
+    (is (every? :sc-keyspace? all)))
+  (doseq [w [:sc-causal-reverse :sc-sequential :sc-long-fork :sc-multi-key-acid]]
+    (is (:sc-keyspace? (core/scylla-test (assoc opts :workload w, :concurrency 30))) w)))

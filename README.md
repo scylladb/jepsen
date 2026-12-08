@@ -26,14 +26,16 @@ used in long runs and the traps, is [doc/running.md](doc/running.md). How to rea
 ## Strong Consistency workloads
 
 `lein run test-all-sc ...` runs the `scylla.sc.*` workloads
-(`sc-register`, `sc-wr-register`, `sc-list-append`, `sc-batch-isolation` and the five ported
-ones below) against a
+`sc-register`, `sc-wr-register`, `sc-list-append`, `sc-batch-isolation` and `sc-set` against a
 cluster that is already installed, on a keyspace created with `consistency = 'global'`
 (`--no-sc` makes it eventually consistent: the canary, which must fail). Every write is sent
 once and a timed-out write stays `:info`; see `scylla.sc.client`.
 
 Workloads ported from other Jepsen suites, adapted so every statement touches one
-partition and uses no `IF`, counter or index:
+partition and uses no `IF`, counter or index. The donors are namespaces of jepsen-io/jepsen
+(`jepsen.tests.*`), jepsen-io/yugabytedb, jepsen-io/tidb and jepsen-io/cockroachdb. All but
+`sc-set` run only when named with `--workload` (`scylla.core/sc-extra-workloads`): they add
+coverage more than power to find a bug.
 
 - `sc-set`: `jepsen.yugabyte.set` with `set-full` `{:linearizable? true}`; an element is a
   clustering row; every set is read once more after the nemesis heals (lost writes).

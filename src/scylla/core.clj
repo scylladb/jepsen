@@ -93,9 +93,13 @@
    :sc-wr-register
    :sc-list-append
    :sc-batch-isolation
-   ; Ported from other Jepsen suites; see README.
-   :sc-set
-   :sc-causal-reverse
+   ; Ported from jepsen.yugabyte.set; see README.
+   :sc-set])
+
+(def sc-extra-workloads
+  "SC workloads ported from other Jepsen suites that add coverage more than
+  power to find a bug: run only with --workload (see README)."
+  [:sc-causal-reverse
    :sc-sequential
    :sc-long-fork
    :sc-multi-key-acid])
@@ -234,7 +238,8 @@
            (dissoc workload :generator :final-generator) ; These we handle
            {:checker      checker
             ; scylla.sc.db creates the SC keyspace only for these.
-            :sc-keyspace? (boolean (some #{(:workload opts)} sc-workloads))
+            :sc-keyspace? (boolean (some #{(:workload opts)}
+                                         (concat sc-workloads sc-extra-workloads)))
             :name         (str (name (:workload opts))
                                (when (:lwt opts) " lwt")
                                (when-let [wc (:write-consistency opts)]

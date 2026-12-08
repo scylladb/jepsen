@@ -78,17 +78,17 @@ restart-check result. A killed test shows as `TIMEOUT`.
 
 ## Workloads
 
-| `--workload` | Checker | What it checks |
-| --- | --- | --- |
-| `sc-register` | Knossos | single-key reads and writes are linearizable |
-| `sc-wr-register` | Elle rw-register | transactions of reads, or of writes in one single-partition batch, are strict-serializable |
-| `sc-list-append` | Elle list-append | no append is lost, and the order of a list never changes |
-| `sc-batch-isolation` | its own | a batch is applied as a whole |
-| `sc-set` | `set-full`, linearizable | an added element is in every read that starts after the add was acknowledged; a final read after the faults heal finds lost adds |
-| `sc-causal-reverse` | its own | a read never shows a write without a write that completed before it began |
-| `sc-sequential` | its own | a writer writes 5 keys in order and a reader reads them in reverse; a later key without an earlier one fails. The only workload whose operations span partitions, so tablets and Raft groups |
-| `sc-long-fork` | its own | no two reads see two inserts in opposite orders |
-| `sc-multi-key-acid` | Knossos | batches of several rows of one partition, and `IN` reads of them, are linearizable |
+| `--workload` | Tier | Checker | What it checks |
+| --- | --- | --- | --- |
+| `sc-register` | main | Knossos | single-key reads and writes are linearizable |
+| `sc-wr-register` | main | Elle rw-register | transactions of reads, or of writes in one single-partition batch, are strict-serializable |
+| `sc-list-append` | main | Elle list-append | no append is lost, and the order of a list never changes |
+| `sc-batch-isolation` | main | its own | a batch is applied as a whole |
+| `sc-set` | main | `set-full`, linearizable | an added element is in every read that starts after the add was acknowledged; a final read after the faults heal finds lost adds |
+| `sc-causal-reverse` | extra | its own | a read never shows a write without a write that completed before it began |
+| `sc-sequential` | extra | its own | a writer writes 5 keys in order and a reader reads them in reverse; a later key without an earlier one fails. The only workload whose operations span partitions, so tablets and Raft groups |
+| `sc-long-fork` | extra | its own | no two reads see two inserts in opposite orders |
+| `sc-multi-key-acid` | extra | Knossos | batches of several rows of one partition, and `IN` reads of them, are linearizable |
 
 The last five are ported from other Jepsen suites; README.md names the donors and what was not
 ported, and why. `sc-set` and `sc-multi-key-acid` put 2 clients per node on a key, the others 5
@@ -96,13 +96,19 @@ clients, and `--concurrency` must be a multiple of both: use `10n` for these two
 `test-all-sc`. With `5n` they crash at the start. `sc-sequential` needs 2 clients or more, a
 writer and a reader, and refuses to start with 1.
 
+`test-all-sc` runs the main tier. The extra tier runs only when named with `--workload`, never
+in a hunt round: these four add coverage more than power to find a bug. `sc-sequential`'s order
+follows from linearizable keys, `sc-long-fork` checks less than Knossos does in
+`sc-multi-key-acid` on the same kind of partition, `sc-causal-reverse` nearly repeats `sc-set`,
+and `sc-multi-key-acid` adds to `sc-wr-register` mostly its final read.
+
 `sc-set` and `sc-multi-key-acid` read every key again after the faults heal, each key until a
 read succeeds, for a minute at most. A key with no such read has `:final-read? false` and is
 `:unknown` (in `sc-set` only if an add was invoked on it); a run with an `:unknown` key is no
 pass.
 
-All nine in a row: `lein run test-all-sc --nemesis partition --concurrency 10n ...` in place of
-`lein run test --workload ...`. Always pass `--nemesis`. Without it `test-all-sc` runs six fault
+The main tier in a row: `lein run test-all-sc --nemesis partition --concurrency 10n ...` in
+place of `lein run test --workload ...`. Always pass `--nemesis`. Without it `test-all-sc` runs six fault
 sets, clock and membership among them.
 
 The EC workloads run the same way: `--workload cas-register`, `counter`, `cmap`, `cset`,
