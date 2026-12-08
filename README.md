@@ -61,6 +61,40 @@ corruption, duplication, reordering, rate) and `checker/log-file-pattern`, which
 segfault, `committed entries are missing` or `Startup failed` (but not a refused rejoin of a
 node that left: that is the harness).
 
+`--lazyfs` (`jepsen.lazyfs`): the kill fault also drops every write the node did not fsync,
+as a power loss would. The nodes' `/var/lib/scylla` must be a lazyfs mount (setup fails
+otherwise): start the cluster with `JEPSEN_LAZYFS=1 bash docker/bin/env-recreate`. Two things
+make lazyfs usable under Scylla, both reproduced in `docker/node/lazyfs/`:
+
+- lazyfs 0.3.0 (and its master) returns a cached block's length from before a truncate, so
+  Scylla reads garbage past the end of a small sstable component and quarantines it;
+  `read-to-eof.patch` fixes the read.
+- FUSE does not send a sync for an `O_DIRECT|O_DSYNC` write that Linux AIO completes
+  asynchronously, and that is how the commitlog writes its preallocated segments by default.
+  lazyfs nodes run with `commitlog_use_o_dsync: false`, so these runs test the commitlog
+  path that calls fdatasync, not the default `O_DSYNC` one.
+
+lazyfs creates every file as the user it runs as, root (an unprivileged FUSE mount fails in
+the Docker nodes), and Scylla refuses files it does not own, so Scylla runs as root on lazyfs
+nodes. lazyfs holds a backing file open for every file Scylla opens: its unit needs a high
+`LimitNOFILE`, or a memtable flush fails with "Too many open files" and Scylla aborts. It
+runs with one FUSE thread (`-s`): with several, an `ftruncate` under load never returned and
+left Scylla unkillable.
+
+A write is lost only when a majority of its replicas lose it together, so run with
+`--kill-targets majority,all`, and with `--nemesis-interval 60`: a start of all lazyfs nodes takes
+10 to 60 s, and with the default 10 s the cluster serves almost nothing. An eventually consistent
+keyspace is no canary here: its commitlog holds writes in memory until the periodic sync, so a
+kill of every replica loses acknowledged writes with or without lazyfs. The canary is the
+default `commitlog_use_o_dsync: true` on the lazyfs nodes, which FUSE leaves unsynced: set it in
+`/etc/scylla/scylla.yaml` on every node, restart Scylla and run `sc-set` with `--lazyfs
+--kill-targets all`. The first all-node kill then loses the schema changes acknowledged at
+setup. On a fresh cluster the nodes replay no schema mutations and every later op fails with
+"Keyspace 'jepsen_sc' does not exist". (An earlier run, on a cluster that still had the table
+of a run before it, failed with "unconfigured table".) No final read succeeds, so the run is
+no pass, while the same run without `--lazyfs`, or with `commitlog_use_o_dsync: false`, is
+valid.
+
 Not ported, and why:
 
 - Need LWT/CAS: cas-register, YugabyteDB single-key-acid (without CAS it is `sc-register`),

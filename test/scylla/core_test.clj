@@ -76,3 +76,11 @@
     (is (every? :sc-keyspace? all)))
   (doseq [w [:sc-causal-reverse :sc-sequential :sc-long-fork :sc-multi-key-acid]]
     (is (:sc-keyspace? (core/scylla-test (assoc opts :workload w, :concurrency 30))) w)))
+
+(deftest lazyfs-needs-no-install-test
+  ; scylla.db, which installs Scylla, has no lazyfs: the kill would lose
+  ; nothing and the run pass for no reason.
+  (is (re-find #"--lazyfs needs --no-install-scylla"
+               (try (core/scylla-test {:lazyfs true, :install-scylla true, :workload :sc-set})
+                    ""
+                    (catch Throwable e (str (.getMessage e)))))))

@@ -9,13 +9,14 @@
   Selected by --no-install-scylla (scylla.core). scylla.db stays for runs
   that install and re-form the cluster themselves."
   (:require [clojure.string :as str]
-            [clojure.tools.logging :refer [info]]
+            [clojure.tools.logging :refer [info warn]]
             [jepsen [checker :as checker]
                     [control :as c]
                     [db :as db]
                     [store :as store]
                     [util :as util :refer [meh]]]
             [jepsen.control [util :as cu]]
+            [jepsen.lazyfs :as lazyfs]
             [scylla [db :as sdb]]
             [scylla.sc [client :as sc]]
             [slingshot.slingshot :refer [try+ throw+]]))
@@ -111,6 +112,27 @@
             (and (true? (:valid? r)) (seq missing))
             (assoc :valid? :unknown, :missing (vec missing))))))))
 
+(def lazyfs
+  "With --lazyfs, the mount the local Docker nodes put over /var/lib/scylla
+  (JEPSEN_LAZYFS=1): its fifo takes the command that drops un-fsynced
+  writes."
+  (lazyfs/lazyfs "/var/lib/scylla"))
+
+(defn- check-lazyfs!
+  "With --lazyfs, fails setup unless the data directory is a lazyfs mount
+  with its fifo: a kill would otherwise lose nothing and the run pass for no
+  reason."
+  [test]
+  (when (:lazyfs test)
+    ; --target: where the directory is no mount point, the file system it is
+    ; in. findmnt of the directory alone exits 1 there.
+    (let [fs (str/trim (c/exec :findmnt :-n :-o :FSTYPE :--target (:dir lazyfs)))]
+      (when (not= "fuse.lazyfs" fs)
+        (throw+ {:type ::not-lazyfs, :dir (:dir lazyfs), :fstype fs})))
+    (try+ (c/exec :test :-p (:fifo lazyfs))
+          (catch [:exit 1] _
+            (throw+ {:type ::no-lazyfs-fifo, :fifo (:fifo lazyfs)})))))
+
 (defn- signal!
   "Sends sig to the scylla server process, if any. Not cu/grepkill!: its
   pgrep -f also matches its own pipeline's child before it execs xargs, so
@@ -131,6 +153,7 @@
     (setup! [this test node]
       ; Undo a previous membership nemesis, which hides the binary.
       (sdb/enable!)
+      (c/su (check-lazyfs! test))
       ; First boot of a fresh cluster must be one node at a time.
       (sdb/wait-for-previous test node sc/await-open)
       (let [t1 (util/linear-time-nanos)]
@@ -193,7 +216,25 @@
         (signal! :kill)
         (try+ (c/exec :service :scylla-server :stop)
               (catch [:exit 1] e)
-              (catch [:exit 5] e))))
+              (catch [:exit 5] e))
+        ; The process is gone: drop what it wrote but did not fsync, as a
+        ; power loss would. Not lazyfs/lose-unfsynced-writes!: it times out
+        ; only here, and its echo, left blocked on the node, would clear a
+        ; later lazyfs's cache under a running Scylla.
+        ; The result is this node's value in the kill op: lazyfs took the
+        ; command or not (nothing reports the drop itself). A failure is
+        ; not thrown: Jepsen also kills before it downloads the logs, and
+        ; would lose them and the analysis. Without the fifo the echo would
+        ; make a plain file and lose nothing.
+        (when (:lazyfs test)
+          (info node "losing un-fsynced writes")
+          (try+ (c/exec :timeout 5 :sh :-c
+                        (str "test -p " (:fifo lazyfs)
+                             " && echo lazyfs::clear-cache > " (:fifo lazyfs)))
+                :clear-cache-sent
+                (catch [:type :jepsen.control/nonzero-exit] {:keys [exit]}
+                  (warn node "lazyfs did not take clear-cache, exit" exit)
+                  [:clear-cache-not-sent exit])))))
 
     db/Pause
     (pause! [_ test node]

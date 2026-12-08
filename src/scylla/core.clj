@@ -190,6 +190,10 @@
   "Takes test options from the CLI, all-tests, etc, and constructs a Jepsen
   test map."
   [opts]
+  ; Only scylla.sc.db drops un-fsynced writes; without it --lazyfs would
+  ; lose nothing and the run pass for no reason.
+  (when (and (:lazyfs opts) (:install-scylla opts))
+    (throw (IllegalArgumentException. "--lazyfs needs --no-install-scylla")))
   (let [workload ((workloads (:workload opts)) opts)
         db       (if (:install-scylla opts)
                    (db/db (:version opts))
@@ -242,6 +246,7 @@
                                          (concat sc-workloads sc-extra-workloads)))
             :name         (str (name (:workload opts))
                                (when (:lwt opts) " lwt")
+                               (when (:lazyfs opts) " lazyfs")
                                (when-let [wc (:write-consistency opts)]
                                  (str " wc:"  (name wc)))
                                (when-let [wsc (:write-serial-consistency opts)]
@@ -286,6 +291,9 @@
 
    [nil "--[no-]install-scylla" "Install and configure ScyllaDB during tests. With --no-install-scylla the cluster is taken as it is (scylla.sc.db): Scylla is not installed or configured, so --hinted-handoff, --phi-level, --logger-log-level and --trace-cql have no effect, the workloads' keyspaces are dropped before each run, and data files are deleted only on a node the membership nemesis left decommissioned."
     :default true]
+
+   [nil "--lazyfs" "With --no-install-scylla: the nodes' /var/lib/scylla is a lazyfs mount (the local Docker nodes started with JEPSEN_LAZYFS=1), and the kill fault also drops every write the node did not fsync."
+    :default false]
 
    [nil "--local-deb FILE" "If given, installs the local .deb file on top of the existing Scylla installation."]
 
