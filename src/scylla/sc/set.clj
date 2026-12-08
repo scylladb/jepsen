@@ -96,7 +96,7 @@
   multiple of 2n."
   [opts]
   (let [c    (* 2 (count (:nodes opts)))
-        keys (atom (sorted-set))]
+        ks   (atom (sorted-set))]
     {:client         (->Client (atom false) nil)
 
      :generator
@@ -104,7 +104,7 @@
        c
        (range)
        (fn [k]
-         (swap! keys conj k)
+         (swap! ks conj k)
          (->> (reserve-half c (adds) (reads))
               ; This test is quadratic, so don't go *too* large.
               ; Also bounds the unpaged SC read: ~8k rows.
@@ -115,6 +115,6 @@
                               10000)))))
 
      ; A final read of every key at the end
-     :final-generator (final-reads keys nil)
+     :final-generator (final-reads ks (constantly nil))
 
      :checker (independent/checker (checker))}))

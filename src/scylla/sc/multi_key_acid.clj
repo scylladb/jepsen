@@ -122,20 +122,20 @@
   through scylla.sc.independent/final-reads (no gen/track in Jepsen 0.3.10)."
   [opts]
   (let [n    (count (:nodes opts))
-        keys (atom (sorted-set))]
+        ks   (atom (sorted-set))]
     {:client    (->Client (atom false) nil)
      :generator (independent/concurrent-generator
                   (* 2 n)
                   (range)
                   (fn [k]
-                    (swap! keys conj k)
+                    (swap! ks conj k)
                     (->> (reserve-half (* 2 n) r w)
                          ; Twice the key's clients; the donor has as many,
                          ; which ends a key at its first :info: a client goes
                          ; on as a new process after an :info.
                          (gen/process-limit (* 4 n))
                          (gen/limit 4096))))
-     :final-generator (final-reads keys (mapv (fn [k] [:r k nil]) key-range))
+     :final-generator (final-reads ks (constantly (mapv (fn [k] [:r k nil]) key-range)))
      :checker   (independent/checker
                   (final-read-required
                     (checker/compose

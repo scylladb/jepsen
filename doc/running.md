@@ -102,10 +102,11 @@ follows from linearizable keys, `sc-long-fork` checks less than Knossos does in
 `sc-multi-key-acid` on the same kind of partition, `sc-causal-reverse` nearly repeats `sc-set`,
 and `sc-multi-key-acid` adds to `sc-wr-register` mostly its final read.
 
-`sc-set` and `sc-multi-key-acid` read every key again after the faults heal, each key until a
-read succeeds, for a minute at most. A key with no such read has `:final-read? false` and is
-`:unknown` (in `sc-set` only if an add was invoked on it); a run with an `:unknown` key is no
-pass.
+`sc-register`, `sc-list-append`, `sc-set` and `sc-multi-key-acid` read every key again after the
+faults heal, each key until a read succeeds, for a minute at most. In `sc-list-append` a key is
+a partition, and its read names every list the partition's transactions named. A key with no
+such read has `:final-read? false` and is `:unknown` (in `sc-set` only if an add was invoked on
+it); a run with an `:unknown` key is no pass.
 
 The main tier in a row: `lein run test-all-sc --nemesis partition --concurrency 10n ...` in
 place of `lein run test --workload ...`. Always pass `--nemesis`. Without it `test-all-sc` runs six fault
