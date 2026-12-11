@@ -22,7 +22,7 @@ for test in sorted(os.listdir(root)):
         continue
     workload, rest = m.group(1), m.group(2).strip()
     nemesis = rest.split()[-1] if rest else "none"
-    if nemesis.startswith(("wc:", "rc:")):
+    if nemesis.startswith(("wc:", "wsc:", "rc:", "kill@")):
         nemesis = "none"
     head = f"| {rnd} | {workload} | {nemesis} | {nodes} | {tl}"
     for run in sorted(os.listdir(tdir)):

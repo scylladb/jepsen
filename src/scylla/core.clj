@@ -16,6 +16,7 @@
              [generator :as gen]
              [tests     :as tests]]
             [jepsen.control [net :as net]]
+            [jepsen.net :as jnet]
             [jepsen.os.debian :as debian]
             [scylla [batch          :as batch]
                     [batch-return   :as batch-return]
@@ -31,9 +32,14 @@
             [scylla.collections [map :as cmap]
                                 [set :as cset]]
             [scylla.sc [batch-isolation :as sc-batch-isolation]
+                       [causal-reverse :as sc-causal-reverse]
                        [db :as sc-db]
                        [list-append :as sc-list-append]
+                       [long-fork :as sc-long-fork]
+                       [multi-key-acid :as sc-multi-key-acid]
                        [register :as sc-register]
+                       [sequential :as sc-sequential]
+                       [set :as sc-set]
                        [wr-register :as sc-wr-register]]
             [qbits.commons.enum])
   (:import (com.datastax.driver.core ConsistencyLevel)))
@@ -55,8 +61,13 @@
                        :checker   (checker/unbridled-optimism)})
    :cset            cset/workload
    :sc-batch-isolation sc-batch-isolation/workload
+   :sc-causal-reverse sc-causal-reverse/workload
    :sc-list-append  sc-list-append/workload
+   :sc-long-fork    sc-long-fork/workload
+   :sc-multi-key-acid sc-multi-key-acid/workload
    :sc-register     sc-register/workload
+   :sc-sequential   sc-sequential/workload
+   :sc-set          sc-set/workload
    :sc-wr-register  sc-wr-register/workload
    :wr-register     wr-register/workload
    :write-isolation              write-isolation/workload
@@ -81,11 +92,21 @@
   [:sc-register
    :sc-wr-register
    :sc-list-append
-   :sc-batch-isolation])
+   :sc-batch-isolation
+   ; Ported from jepsen.yugabyte.set; see README.
+   :sc-set])
+
+(def sc-extra-workloads
+  "SC workloads ported from other Jepsen suites that add coverage more than
+  power to find a bug: run only with --workload (see README)."
+  [:sc-causal-reverse
+   :sc-sequential
+   :sc-long-fork
+   :sc-multi-key-acid])
 
 (def nemeses
   "Types of faults a nemesis can create."
-   #{:pause :kill :restart :partition :clock :decommission :remove :repair :rf :schema})
+   #{:pause :kill :restart :partition :packet :clock :decommission :remove :repair :rf :schema})
 
 (def standard-nemeses
   "Combinations of nemeses for tests"
@@ -177,31 +198,48 @@
                    {:db         db
                     :faults     (set (:nemesis opts))
                     :partition  {:targets (:partition-targets opts)}
+                    ; Unset: Jepsen's default, any of the specs below or a
+                    ; random subset.
+                    :kill       (when-let [t (:kill-targets opts)] {:targets t})
+                    ; One netem behavior at a time, at Jepsen's defaults.
+                    :packet     {:behaviors (mapv (partial apply hash-map)
+                                                  jnet/all-packet-behaviors)}
                     :interval  (:nemesis-interval opts)})
         generator (->> (:generator workload)
                        (gen/stagger (/ (:rate opts)))
-                       (gen/nemesis (:generator nemesis))
+                       ; As jepsen.yugabyte.core: a fault at the first
+                       ; operation finds no acknowledged write to lose.
+                       (gen/nemesis (when-let [g (:generator nemesis)]
+                                      (gen/phases (gen/sleep 5) g)))
                        (gen/time-limit (:time-limit opts)))
         ; The nemesis final generator heals and re-adds removed nodes, with or
         ; without a workload final phase.
-        generator (gen/phases generator
-                              (gen/nemesis (:final-generator nemesis))
-                              (when-let [fg (:final-generator workload)]
-                                [(gen/log "Waiting for cluster to recover")
-                                 (gen/sleep 10)
-                                 (gen/clients fg)]))
+        ; Each a phase of its own: in one phase the sleep would hold one
+        ; thread and the final reads begin at once.
+        generator (apply gen/phases generator
+                         (gen/nemesis (:final-generator nemesis))
+                         (when-let [fg (:final-generator workload)]
+                           [(gen/log "Waiting for cluster to recover")
+                            (gen/sleep 10)
+                            (gen/clients fg)]))
         checker (checker/compose
                   {:perf        (checker/perf {:nemeses (:perf nemesis)})
                    :clock       (checker/clock-plot)
                    :stats       (checker/stats)
                    :exceptions  (checker/unhandled-exceptions)
+                   ; Every SC bug so far showed in node logs first. Only
+                   ; scylla.sc.db exports this test's journal.
+                   :log         (if (:install-scylla opts)
+                                  (checker/unbridled-optimism)
+                                  (sc-db/log-checker))
                    :workload    (:checker workload)})]
     (merge tests/noop-test
            opts
            (dissoc workload :generator :final-generator) ; These we handle
            {:checker      checker
             ; scylla.sc.db creates the SC keyspace only for these.
-            :sc-keyspace? (boolean (some #{(:workload opts)} sc-workloads))
+            :sc-keyspace? (boolean (some #{(:workload opts)}
+                                         (concat sc-workloads sc-extra-workloads)))
             :name         (str (name (:workload opts))
                                (when (:lwt opts) " lwt")
                                (when-let [wc (:write-consistency opts)]
@@ -210,6 +248,9 @@
                                  (str " wsc:" (name wsc)))
                                (when-let [rc (:read-consistency opts)]
                                  (str " rc:"  (name rc)))
+                               (when-let [t (:kill-targets opts)]
+                                 (str " kill@" (str/join "," (map name t))))
+                               ; The nemesis last: docker/bin/hunt-rows reads it there.
                                (when-let [n(:nemesis opts)]
                                  (str " " (str/join "," (map name n))
                                       (when (not= [:majority] (:partition-targets opts))
@@ -279,6 +320,11 @@
     :validate [(partial every? #{:one :minority-third :majority :majorities-ring})
                "must be one, minority-third, majority or majorities-ring"]]
 
+   [nil "--kill-targets TARGETS" "Comma-separated node specs the kill fault picks from: one, minority-third, minority, majority, all. Default: any of them, or a random subset."
+    :parse-fn #(mapv keyword (str/split % #","))
+    :validate [(partial every? #{:one :minority-third :minority :majority :all})
+               "must be one, minority-third, minority, majority or all"]]
+
    [nil "--nemesis-interval SECONDS" "How long to wait between nemesis faults."
     :default  10
     :parse-fn read-string
@@ -295,7 +341,7 @@
    [nil "--[no-]quantize-timestamps" "If set, quantizes timestamps to make collisions more likely."
     :default true]
 
-   ["-r" "--rate HZ" "Approximate number of requests per second per thread"
+   ["-r" "--rate HZ" "Approximate number of requests per second, over all client threads"
     :default 10
     :parse-fn read-string
     :validate [#(and (number? %) (pos? %)) "must be a positive number"]]

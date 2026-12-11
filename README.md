@@ -26,10 +26,58 @@ used in long runs and the traps, is [doc/running.md](doc/running.md). How to rea
 ## Strong Consistency workloads
 
 `lein run test-all-sc ...` runs the `scylla.sc.*` workloads
-(`sc-register`, `sc-wr-register`, `sc-list-append`, `sc-batch-isolation`) against a
+`sc-register`, `sc-wr-register`, `sc-list-append`, `sc-batch-isolation` and `sc-set` against a
 cluster that is already installed, on a keyspace created with `consistency = 'global'`
 (`--no-sc` makes it eventually consistent: the canary, which must fail). Every write is sent
 once and a timed-out write stays `:info`; see `scylla.sc.client`.
+
+Workloads ported from other Jepsen suites, adapted so every statement touches one
+partition and uses no `IF`, counter or index. The donors are namespaces of jepsen-io/jepsen
+(`jepsen.tests.*`), jepsen-io/yugabytedb, jepsen-io/tidb and jepsen-io/cockroachdb. All but
+`sc-set` run only when named with `--workload` (`scylla.core/sc-extra-workloads`): they add
+coverage more than power to find a bug.
+
+- `sc-set`: `jepsen.yugabyte.set` with `set-full` `{:linearizable? true}`; an element is a
+  clustering row; every set is read once more after the nemesis heals (lost writes).
+- `sc-causal-reverse`: `jepsen.tests.causal-reverse` (CockroachDB "comments"); a write must
+  not be visible without a write that completed before it began. Reads one partition.
+- `sc-sequential`: `tidb.sequential` / `jepsen.cockroach.sequential`; one key's subkeys are
+  separate partitions, so this is the one workload whose ops span tablets and Raft groups.
+- `sc-long-fork`: `jepsen.tests.long-fork` (YugabyteDB, TiDB, Dgraph); a group of keys is one
+  partition.
+- `sc-multi-key-acid`: `jepsen.yugabyte.multi-key-acid`; Knossos over BATCH writes and `IN`
+  reads in one partition, plus a final read of every key.
+
+`sc-set` and `sc-multi-key-acid` put 2 clients per node on a key, and `sc-register`,
+`sc-wr-register` and `sc-list-append` 5 clients: the concurrency must be a multiple of
+both. `--concurrency 10n` fits every SC workload: pass it to `test-all-sc`.
+Run the five ported workloads with `--rate 1000`: at the default rate of 10 they test little
+([doc/running.md](doc/running.md), Load). Its Faults section says which `--kill-targets` each
+of them can judge.
+
+Also from Jepsen: the `packet` fault (`jepsen.nemesis.combined`, tc netem delay, loss,
+corruption, duplication, reordering, rate) and `checker/log-file-pattern`, which fails a
+`--no-install-scylla` run when this test's Scylla journal shows an abort, an assertion, a
+segfault, `committed entries are missing` or `Startup failed` (but not a refused rejoin of a
+node that left: that is the harness).
+
+Not ported, and why:
+
+- Need LWT/CAS: cas-register, YugabyteDB single-key-acid (without CAS it is `sc-register`),
+  etcd lock, Dgraph upsert.
+- Need counters or read-modify-write: counter, YugabyteDB/CockroachDB/TiDB/FaunaDB monotonic
+  and multimonotonic, bank (below).
+- Need multi-partition transactions or atomic multi-partition reads: G2, Adya; causal-reverse
+  and long-fork across partitions.
+- Need secondary indexes or materialized views: Dgraph delete, the YCQL index variants.
+- Need paged reads: FaunaDB pages, which checks the isolation of paginated reads. An SC read
+  is not paged; the unpaged form of the check is `sc-batch-isolation`.
+- Need a change feed: etcd watch. CDC is rejected in a strongly consistent keyspace.
+- Tests DDL, not table data: TiDB table (a row inserted right after `CREATE TABLE`).
+- Need a queue API, which Scylla has not: Kafka/queue.
+- `jepsen.tests.causal`: its model needs positions issued by the database; per-key
+  read-your-writes is in `sc-register`.
+- Elle append and wr: already `sc-list-append` and `sc-wr-register`.
 
 There is no bank workload. A bank transfer is a read-modify-write that is atomic only with
 compare-and-set or a counter, and Strong Consistency tables reject both (LWT `IF` and counter
