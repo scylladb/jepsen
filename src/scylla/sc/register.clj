@@ -11,8 +11,9 @@
             [jepsen.checker.timeline :as timeline]
             [jepsen.tests.linearizable-register :as lr]
             [knossos.model :as model]
-            [scylla.sc [client :as c]
-                       [db :as db]]))
+            [scylla.sc [client      :as c]
+                       [db          :as db]
+                       [independent :refer [final-read-required final-reads]]]))
 
 (def table
   "Fresh each run: scylla.sc.db drops the keyspace in setup!, so keys from
@@ -61,17 +62,22 @@
 
 (defn workload
   "Reads and writes over independent registers, 5 clients per key (Knossos
-  is O(c!) in per-key concurrency), 100-200 ops per key, keys never reused."
+  is O(c!) in per-key concurrency), 100-200 ops per key, keys never reused.
+  Every key is read once more after the faults heal."
   [opts]
-  {:client    (->RegisterClient (atom false) nil)
-   :checker   (independent/checker
-                (checker/compose
-                  {:linearizable (checker/linearizable {:model (model/register -1)})
-                   :timeline     (timeline/html)}))
-   :generator (independent/concurrent-generator
-                5
-                (range)
-                (fn [k]
-                  (->> (gen/mix [lr/r lr/w])
-                       (gen/limit (+ 100 (rand-int 101)))
-                       (gen/process-limit 20))))})
+  (let [ks (atom (sorted-set))]
+    {:client          (->RegisterClient (atom false) nil)
+     :checker         (independent/checker
+                        (final-read-required
+                          (checker/compose
+                            {:linearizable (checker/linearizable {:model (model/register -1)})
+                             :timeline     (timeline/html)})))
+     :generator       (independent/concurrent-generator
+                        5
+                        (range)
+                        (fn [k]
+                          (swap! ks conj k)
+                          (->> (gen/mix [lr/r lr/w])
+                               (gen/limit (+ 100 (rand-int 101)))
+                               (gen/process-limit 20))))
+     :final-generator (final-reads ks (constantly nil))}))

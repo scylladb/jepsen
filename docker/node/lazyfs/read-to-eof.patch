@@ -1,0 +1,18 @@
+diff --git a/lazyfs/src/lazyfs.cpp b/lazyfs/src/lazyfs.cpp
+index 5c3ace9..2753f28 100644
+--- a/lazyfs/src/lazyfs.cpp
++++ b/lazyfs/src/lazyfs.cpp
+@@ -1226,6 +1226,13 @@ int LazyFS::lfs_read (const char* path,
+     if (offset > (meta.size - 1))
+         return 0;
+ 
++    // Cached blocks keep their length from before a truncate: read only to EOF.
++    if (offset + (off_t)size > meta.size) {
++        size       = meta.size - offset;
++        blk_high   = (offset + size - 1) / IO_BLOCK_SIZE;
++        BYTES_LEFT = size;
++    }
++
+     // ---------------------------------------------------------------------------------
+ 
+     off_t last_pread_chunk_size   = 0;
