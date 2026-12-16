@@ -5,6 +5,9 @@ x-node:
   privileged: true
   build: ./node
   env_file: ./secret/node.env
+  # Set: the data directory on lazyfs (node/configure-scylla.sh), for --lazyfs.
+  environment:
+    - JEPSEN_LAZYFS=${JEPSEN_LAZYFS:-}
   secrets:
     - authorized_keys
   tty: true

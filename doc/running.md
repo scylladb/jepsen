@@ -153,6 +153,15 @@ the first seven with `lein run test-all --nemesis ...`. `cas-register` needs `--
   - `sc-sequential`, `sc-long-fork`: `--kill-targets one`, which leaves a quorum serving. They
     read only the newest keys, and after an outage those are the keys of failed writes. So
     they check the writes in flight when a node dies, not that an acknowledged write survives.
+- `--lazyfs`: `kill` also drops every write the node did not fsync, as a power loss would. Needs
+  a cluster started with `JEPSEN_LAZYFS=1 bash docker/bin/env-recreate`, and setup fails without
+  it. Run it with `--kill-targets majority,all --nemesis-interval 60`: a write is lost only when
+  most of its replicas lose it, and all lazyfs nodes start in 10 to 60 s. README.md says what
+  lazyfs changes on the nodes, and its canary. In the history the value of each `kill` is
+  `:clear-cache-sent` per node, or `[:clear-cache-not-sent EXIT]` where lazyfs did not take the
+  command: a run with one of those did not test what it was run for. Every kill of Scylla by the
+  harness drops the writes: the `kill` fault, a kill by the membership fault, and Jepsen's own
+  kill at the end of the test, which only the restart check sees.
 - A node that does not come back from a `restart` (`:start-failed`, `:not-up`) is left down on
   purpose, as it failed, for the triage. With `restart` alone nothing starts it again before the
   end of the test; the restart check does.
