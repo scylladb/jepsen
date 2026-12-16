@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Print how many independent keys of a run got each kind of operation.
+
+usage: key-ops [RUN_DIR]     default RUN_DIR: store/latest
+
+For the workloads with one generator per key (jepsen.independent); the history
+of any other workload is refused. A valid run whose keys mostly lack a kind of
+operation, or a final read, proved little: read this next to the verdict. Final
+reads (sc-set, sc-multi-key-acid) are counted apart from the reads of the main
+phase.
+"""
+import collections
+import os
+import re
+import sys
+
+root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "store")
+run = sys.argv[1] if len(sys.argv) > 1 else os.path.join(root, "latest")
+op = re.compile(r"\{:index \d+, :time \d+, :type :(\w+), :process \d+, :f :([\w-]+), :value \[(\d+) ")
+keys, kinds = set(), set()
+ok = collections.defaultdict(set)  # kind -> keys with an ok op of it
+for line in open(os.path.join(run, "history.edn"), errors="replace"):
+    m = op.match(line)
+    if not m:
+        if re.search(r", :process \d+, ", line):
+            sys.exit("a client operation without an independent key in " + run + ": " + line.strip()[:90])
+        continue
+    typ, kind, key = m.group(1), m.group(2), int(m.group(3))
+    if ":final? true" in line:
+        kind = "final " + kind
+    keys.add(key)
+    kinds.add(kind)
+    if typ == "ok":
+        ok[kind].add(key)
+if not keys:
+    sys.exit("no operations on independent keys in " + run)
+print(f"keys: {len(keys)}")
+for kind in sorted(kinds):
+    missing = sorted(keys - ok[kind])
+    some = ", without: " + " ".join(map(str, missing[:20])) + (" ..." if len(missing) > 20 else "") if missing else ""
+    print(f"ok {kind}: {len(ok[kind])} keys{some}")

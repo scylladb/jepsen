@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Runs every job with every workload, each test on a fresh 5-node cluster,
+# Runs every job with every workload, each test on a fresh cluster,
 # followed by the restart check. This is how every bug-hunt round was run.
 #
 #   JOBS       one job per line: "nemesis|extra lein args|time-limit seconds"
-#   WORKLOADS  default: the four sc-* workloads
-#   CONC       --concurrency, default 5n
+#   WORKLOADS  default: sc-register sc-wr-register sc-list-append sc-batch-isolation
+#   CONC       --concurrency, default 5n; the workloads ported from other suites need 10n
 #   CAP        seconds a test may run past its time limit before it is killed, default 900
+#   NODES      nodes in the cluster, default 5
 #
 # Example, one 5-minute test:
 #   JOBS='partition||300' WORKLOADS=sc-register bash docker/bin/run-batch
@@ -19,13 +20,17 @@ ROOT=$(cd "$BIN/../.." && pwd)
 command -v caffeinate >/dev/null && caffeinate -i -w $$ &
 mkdir -p "$ROOT/store"
 OUT="$ROOT/store/run-batch.last"   # lein's output of the test in progress
-COMMON="--concurrency ${CONC:-5n} --no-install-scylla --node n1 --node n2 --node n3 --node n4 --node n5 --username root --ssh-private-key /root/.ssh/id_rsa"
+# A test whose output cannot be written does not run, and the verdict printed for it
+# would be the previous test's.
+: > "$OUT" || { echo "run-batch: cannot write $OUT, see who owns store/: $(ls -ld "$ROOT/store")"; exit 1; }
+N=${NODES:-5}
+COMMON="--concurrency ${CONC:-5n} --no-install-scylla $(printf -- '--node n%s ' $(seq 1 "$N"))--username root --ssh-private-key /root/.ssh/id_rsa"
 while IFS='|' read -r nem extra tl; do
   [ -z "$nem" ] && continue
   for w in ${WORKLOADS:-sc-register sc-wr-register sc-list-append sc-batch-isolation}; do
     env=""
-    for _ in 1 2 3; do env=$(bash "$BIN/env-recreate" 5) && break; sleep 30; done
-    case $env in *'up on 5 of 5'*) ;; *) echo "== SKIP $nem $w: ${env:-env did not come up} $(date -u +%T)"; continue ;; esac
+    for _ in 1 2 3; do env=$(bash "$BIN/env-recreate" "$N") && break; sleep 30; done
+    case $env in *"up on $N of $N"*) ;; *) echo "== SKIP $nem $w: ${env:-env did not come up} $(date -u +%T)"; continue ;; esac
     mark=$(mktemp)
     echo "== $nem $extra tl=$tl $w $(date -u +%T) Scylla ${env##*, }"
     docker exec jepsen-control timeout $((tl + ${CAP:-900})) bash -lc "cd /jepsen/scylla && lein run test --workload $w --nemesis $nem --time-limit $tl $extra $COMMON" > "$OUT" 2>&1

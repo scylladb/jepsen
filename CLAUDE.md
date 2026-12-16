@@ -56,6 +56,8 @@ A bug hunt is this loop run in rounds: [doc/hunt.md](doc/hunt.md).
 - There is one cluster per machine. Before you recreate it, check that no other session uses it
   ([doc/running.md](doc/running.md)).
 - Run anything longer than about 2 minutes in the background.
+- Run the extra SC workloads (`scylla.core/sc-extra-workloads`) only when the user names them,
+  never as part of a hunt round.
 - Save the machine's resources. Five nodes, no more. Use the shortest run that answers the
   question. Tear the cluster down when the task ends.
 - Stop and reassess after two failures in a row of the same step.
@@ -77,7 +79,7 @@ A bug hunt is this loop run in rounds: [doc/hunt.md](doc/hunt.md).
 
 | Path | What |
 | --- | --- |
-| `src/scylla/sc/` | SC workloads, client and DB: `sc-register`, `sc-wr-register`, `sc-list-append`, `sc-batch-isolation` |
+| `src/scylla/sc/` | SC workloads, client and DB: `sc-register`, `sc-wr-register`, `sc-list-append`, `sc-batch-isolation`, and `sc-set`, `sc-causal-reverse`, `sc-sequential`, `sc-long-fork`, `sc-multi-key-acid`, ported from other Jepsen suites |
 | `src/scylla/nemesis.clj`, `src/scylla/core.clj` | faults and the CLI, shared by SC and EC |
 | `src/scylla/*.clj` (the rest) | the EC workloads and their client |
 | `docker/` | the local cluster and the run scripts |

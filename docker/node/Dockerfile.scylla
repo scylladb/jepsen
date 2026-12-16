@@ -45,7 +45,11 @@ ARG SCYLLA_LIST
 RUN test -n "$SCYLLA_LIST" && mkdir -p /etc/apt/keyrings && \
     for k in 455621E382DFB3E56B0CFBDBA43E06657BAC99E3 6C6ECC84F42AF147BD2A65AEC503C686B007F39E; do curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$k&options=mr" | gpg --no-default-keyring --keyring gnupg-ring:/etc/apt/keyrings/scylladb.gpg --import || exit 1; done && chmod 644 /etc/apt/keyrings/scylladb.gpg && \
     curl -fsSL "$SCYLLA_LIST" -o /etc/apt/sources.list.d/scylla.list && \
+    # scylla-kernel-conf's postinst runs sysctl, which a build on a Linux host
+    # may not do ("permission denied on key fs.aio-max-nr"): a no-op meanwhile.
+    dpkg-divert --local --rename --add /usr/sbin/sysctl && ln -s /bin/true /usr/sbin/sysctl && \
     apt-get -qy update && apt-get -qy install scylla && \
+    rm /usr/sbin/sysctl && dpkg-divert --local --rename --remove /usr/sbin/sysctl && \
     scylla_dev_mode_setup --developer-mode 1 && \
     systemctl disable scylla-server && \
     rm -rf /var/lib/apt/lists/*

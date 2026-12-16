@@ -46,8 +46,6 @@ Confirm each with a run or a unit test before fixing it. Each has a Jira issue u
 - SCYLLADB-6823. `sc/db.clj` `setup!`: a refused join anywhere in the last 500 journal lines makes it wipe the
   node, also when the start failed for another reason. It should match only the `Startup failed`
   line written after its own start.
-- SCYLLADB-6824. `core.clj`, final phase: the log, the 10 s sleep and the final reads are one vector in one
-  phase, so the final reads of the workloads that have them do not wait for recovery.
 - SCYLLADB-6825. `sc/db.clj` `start!` blocks, and it runs on the only nemesis thread for the `kill` and
   `add-node` operations. A node that cannot finish its start under a partition blocks the thread
   that would heal the partition.
@@ -79,7 +77,6 @@ Confirm each with a run or a unit test before fixing it. Each has a Jira issue u
   has no knob for it: it ignores `--key-count` and `--max-writes-per-key`.
 - **No script to re-check a history with Elle 0.2.8.** The one used in November was lost with its
   temp directory.
-- **The help text of `--rate` is wrong.** It says "per thread"; the rate is the total.
 - **`sc-batch-isolation` has no failing canary.**
 - **The `rf` fault cannot reach RF 4 here**: it adds or removes one rack, and the cluster has
   three. It may remove a rack with live nodes and keep one whose only node is down. With
@@ -91,7 +88,7 @@ Confirm each with a run or a unit test before fixing it. Each has a Jira issue u
 - **`repair` does nothing for the SC keyspace on new builds.** Since late November 2026 Scylla
   does not repair SC tables (merge 9a293ab202): in a run on 2026-12-01 the repair log had no line
   for `jepsen_sc`. The fault still repairs the EC workloads' keyspace. It only starts the repair:
-  nothing checks how it ended, the output is in `nX/tmp/jepsen-repair.log`.
+  nothing checks how it ended, the output is in `nX/jepsen-repair.log`.
 
 ## Environment
 

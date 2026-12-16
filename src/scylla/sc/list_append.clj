@@ -11,8 +11,9 @@
                     [generator :as gen]
                     [independent :as independent]]
             [jepsen.tests.cycle.append :as append]
-            [scylla.sc [client :as c]
-                       [db :as db]
+            [scylla.sc [client      :as c]
+                       [db          :as db]
+                       [independent :refer [final-read-required final-reads]]
                        [wr-register :refer [empty-ok one-statement? some-ok]]]))
 
 (def table (str db/keyspace ".lists"))
@@ -73,17 +74,37 @@
 
 (defn workload
   "Options as scylla.core passes them: --key-count, --max-txn-length,
-  --max-writes-per-key. Keys are minted by Elle and never reused."
+  --max-writes-per-key. Keys are minted by Elle and never reused. Every
+  partition is read once more after the faults heal: one read of all the
+  keys its txns named, so Elle sees an acknowledged append no read found."
   [opts]
-  {:client    (->Client (atom false) nil)
-   :generator (independent/concurrent-generator
-                5
-                (range)
-                (fn [_pk]
-                  (->> (append/gen opts)
-                       (gen/filter (comp one-statement? :value))
-                       (gen/limit (+ 100 (rand-int 101))))))
-   :checker   (some-ok
-                (independent/checker
-                  (empty-ok
-                    (append/checker {:consistency-models [:strict-serializable]}))))})
+  (let [; Partition -> the keys its txns named. Also keys of txns the
+        ; generator made but never ran: reading one costs nothing.
+        ; shortcut: the final read is one IN over all of them, and Scylla
+        ; refuses more than 100 (max_clustering_key_restrictions_per_query):
+        ; with --max-writes-per-key below about 10 a partition can name more,
+        ; and its final read fails. Split the read if such runs are needed.
+        cks (atom {})]
+    {:client          (->Client (atom false) nil)
+     :generator       (independent/concurrent-generator
+                        5
+                        (range)
+                        (fn [pk]
+                          (->> (append/gen opts)
+                               (gen/filter (comp one-statement? :value))
+                               (gen/map (fn [op]
+                                          (swap! cks update pk (fnil into (sorted-set))
+                                                 (map second (:value op)))
+                                          op))
+                               (gen/limit (+ 100 (rand-int 101))))))
+     ; As :txn, not :read: checker/stats in scylla.core fails an :f with no
+     ; :ok op, and final reads that all failed must leave the run :unknown.
+     ; A timed-out one is then :info, as any read-only txn; it is retried.
+     :final-generator (gen/map #(assoc % :f :txn)
+                               (final-reads (delay (keys @cks))
+                                            (fn [pk] (mapv (fn [k] [:r k nil]) (@cks pk)))))
+     :checker         (some-ok
+                        (independent/checker
+                          (final-read-required
+                            (empty-ok
+                              (append/checker {:consistency-models [:strict-serializable]})))))}))

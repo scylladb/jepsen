@@ -55,7 +55,8 @@ Commit in small commits. The message says what the harness did wrong and what it
 ## A new workload
 
 Copy `src/scylla/sc/register.clj` (Knossos, one row per key) or `src/scylla/sc/wr_register.clj`
-(Elle, single-partition batches). Register it in `scylla.core/workloads` and `sc-workloads`.
+(Elle, single-partition batches). Register it in `scylla.core/workloads`, and in `sc-workloads`, or in `sc-extra-workloads` if
+it adds coverage more than power to find a bug.
 Tables go into keyspace `scylla.sc.db/keyspace`, which is dropped and created for each run. Ship
 it with its canary run.
 

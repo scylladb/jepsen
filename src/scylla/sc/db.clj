@@ -10,8 +10,10 @@
   that install and re-form the cluster themselves."
   (:require [clojure.string :as str]
             [clojure.tools.logging :refer [info]]
-            [jepsen [control :as c]
+            [jepsen [checker :as checker]
+                    [control :as c]
                     [db :as db]
+                    [store :as store]
                     [util :as util :refer [meh]]]
             [jepsen.control [util :as cu]]
             [scylla [db :as sdb]]
@@ -69,6 +71,46 @@
   unit's journal here for Jepsen to download."
   "/var/log/scylla-jepsen.log")
 
+(def cursor-file
+  "The journal cursor at the end of setup!: log-files exports only what
+  Scylla logged after it, so a crash of an earlier test on these
+  long-lived nodes is not this test's."
+  "/var/log/scylla-jepsen.cursor")
+
+(def bad-log-pattern
+  "Lines that fail a run when found in log-file (checker/log-file-pattern,
+  as the etcd and Redis suites use it): crashes (scylla.db/crash-pattern,
+  which the restart check uses too), and the signatures of the SC bugs
+  found so far (\"committed entries are missing\": SCYLLADB-6011,
+  SCYLLADB-5657). A start refused for scylla.db/join-refused is the
+  harness starting a node that left, not a Scylla failure."
+  (str sdb/crash-pattern
+       "|committed entries are missing"
+       "|Startup failed(?!.*(?:" sdb/join-refused "))"))
+
+(def stored-logs
+  "The files log-files exports, by the name Jepsen stores each under in the
+  node's directory. Without names Jepsen keeps the part of each path past
+  the directories they all share, so the names would follow the remote
+  directories."
+  {log-file       "scylla-jepsen.log"
+   sdb/repair-log "jepsen-repair.log"})
+
+(defn log-checker
+  "checker/log-file-pattern with bad-log-pattern over each node's journal.
+  It passes a node whose file is missing; that node was not checked, so the
+  run is :unknown, unless another node's journal fails it."
+  []
+  (let [file (stored-logs log-file)
+        chk  (checker/log-file-pattern bad-log-pattern file)]
+    (reify checker/Checker
+      (check [_ test history opts]
+        (let [r       (checker/check chk test history opts)
+              missing (remove #(.exists (store/path test % file)) (:nodes test))]
+          (cond-> r
+            (and (true? (:valid? r)) (seq missing))
+            (assoc :valid? :unknown, :missing (vec missing))))))))
+
 (defn- signal!
   "Sends sig to the scylla server process, if any. Not cu/grepkill!: its
   pgrep -f also matches its own pipeline's child before it execs xargs, so
@@ -107,6 +149,7 @@
                       (db/start! this test node))
                   (throw+))))
         (sc/close! (sc/await-open test node))
+        (sdb/mark-journal! cursor-file)
         (info "Scylla up in"
               (float (util/nanos->secs (- (util/linear-time-nanos) t1)))
               "seconds"))
@@ -124,10 +167,16 @@
     db/LogFiles
     (log-files [db test node]
       ; Jepsen collects logs before teardown!, so the export happens here.
+      ; Not --cursor-file: it moves the cursor to the end, so a second
+      ; export would be empty and pass the :log checker. Without a cursor
+      ; file this is the whole journal. A failed export leaves no file, so
+      ; the :log checker calls the node unchecked, not clean.
       (meh (c/su (c/exec :sh :-c
-                         (str "journalctl -u scylla-server --no-pager > "
-                              log-file "; touch " sdb/repair-log))))
-      [log-file sdb/repair-log])
+                         (str "c=$(cat " cursor-file " 2>/dev/null);"
+                              " journalctl -u scylla-server --no-pager -q"
+                              " ${c:+--after-cursor=\"$c\"} > "
+                              log-file " || rm -f " log-file "; touch " sdb/repair-log))))
+      stored-logs)
 
     db/Process
     (start! [_ test node]

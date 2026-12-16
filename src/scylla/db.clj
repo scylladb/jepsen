@@ -365,15 +365,24 @@
   "Log lines of a node Scylla only lets rejoin with no data."
   #"This node was decommissioned|banned from the cluster|rejected request to join|already been removed")
 
+(def crash-pattern
+  "A crash in a journal, in Scylla's words and in systemd's for a crash
+  that printed nothing (a kill by the harness is status=9/KILL). A regex
+  source, for Java and for grep -P alike."
+  (str "Aborting on shard|Assertion.*failed|Segmentation fault"
+       "|code=dumped|code=killed, status=(?:6/ABRT|11/SEGV)"))
+
 (def journal-mark "/tmp/scylla-jepsen.cursor")
 
 (defn mark-journal!
-  "Remembers the end of scylla-server's journal for journal-since-mark. A
-  cursor, not --since: the clock nemesis moves wall time."
-  []
-  (c/su (c/exec :rm :-f journal-mark)
-        (c/exec :journalctl :-u :scylla-server :-n 1 :-q
-                (str "--cursor-file=" journal-mark))))
+  "Remembers the end of scylla-server's journal in file, by default
+  journal-mark for journal-since-mark. A cursor, not --since: the clock
+  nemesis moves wall time."
+  ([] (mark-journal! journal-mark))
+  ([file]
+   (c/su (c/exec :rm :-f file)
+         (c/exec :journalctl :-u :scylla-server :-n 1 :-q
+                 (str "--cursor-file=" file)))))
 
 (defn journal-since-mark
   "scylla-server's journal after mark-journal!."
